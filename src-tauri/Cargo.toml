@@ -20,8 +20,8 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls-
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 # Dźwięk systemowy (WASAPI loopback), którego ffmpeg na Windows sam nie przechwytuje.
 wasapi = "0.28"
-# Job Object zamykający ffmpeg razem z aplikacją, także po jej awarii.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Time"] }
+# Job Object zamykający ffmpeg razem z aplikacją, strefa czasowa i globalny klawisz powtórki.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

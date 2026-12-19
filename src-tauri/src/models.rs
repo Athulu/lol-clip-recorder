@@ -22,6 +22,9 @@ pub struct AppConfig {
     pub recording_mode: RecordingMode,
     /// Akcje, dla których tryb „Tylko akcje” zostawia powtórkę.
     pub keep_events: Vec<EventType>,
+    /// Klawisz od `F1` do `F11` zapisujący ostatnie `replay_seconds` sekund.
+    pub replay_hotkey: String,
+    pub replay_seconds: u64,
 }
 
 /// Język interfejsu. Nazwy plików i folderów od niego nie zależą.
@@ -51,6 +54,8 @@ impl Default for AppConfig {
             language: Language::Polish,
             recording_mode: RecordingMode::Full,
             keep_events: EventType::ALL.to_vec(),
+            replay_hotkey: "F3".to_string(),
+            replay_seconds: 15,
         }
     }
 }
@@ -216,6 +221,8 @@ mod tests {
             language: Language::English,
             recording_mode: RecordingMode::Actions,
             keep_events: vec![EventType::BaronKill],
+            replay_hotkey: "F8".to_string(),
+            replay_seconds: 30,
         });
     }
 
@@ -240,7 +247,9 @@ mod tests {
                 "keep_events": [
                     "ChampionKill", "Assist", "Death", "DragonKill",
                     "ElderKill", "BaronKill", "TurretKilled", "UltimateUsed"
-                ]
+                ],
+                "replay_hotkey": "F3",
+                "replay_seconds": 15
             })
         );
     }

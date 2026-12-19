@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::config;
 use crate::error::ErrorInfo;
 use crate::ffmpeg;
+use crate::hotkey;
 use crate::library;
 use crate::models::{AppConfig, ClipInfo, MatchMetadata};
 
@@ -46,6 +47,14 @@ impl ConfigStore {
             return Err(ErrorInfo::new("folder_not_absolute").with("path", config.output_dir));
         }
         ffmpeg::build_record_args(&config, output_dir).map_err(ErrorInfo::from)?;
+        if hotkey::parse_key(&config.replay_hotkey).is_none() {
+            return Err(ErrorInfo::new("invalid_hotkey").with("key", config.replay_hotkey));
+        }
+        if !(5..=120).contains(&config.replay_seconds) {
+            return Err(
+                ErrorInfo::new("invalid_replay_seconds").with("value", config.replay_seconds)
+            );
+        }
         std::fs::create_dir_all(output_dir).map_err(|e| folder_error(&config.output_dir, e))?;
 
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -241,10 +250,12 @@ mod tests {
         let dir = tempdir().unwrap();
         let store = store(&dir);
         let good = store.load().unwrap();
-        let mut bad = [good.clone(), good.clone(), good.clone()];
+        let mut bad = [(); 5].map(|()| good.clone());
         bad[0].fps = 0;
         bad[1].resolution = "duża".to_string();
         bad[2].output_dir = "wzgledny".to_string();
+        bad[3].replay_hotkey = "Enter".to_string();
+        bad[4].replay_seconds = 600;
         for config in bad {
             assert!(store.save(config).is_err());
         }

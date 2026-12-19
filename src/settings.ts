@@ -25,6 +25,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     "TurretKilled",
     "UltimateUsed",
   ],
+  replay_hotkey: "F3",
+  replay_seconds: 15,
 };
 
 /** Akcje wybierane razem w ustawieniu „Zachowuj akcje”. */
@@ -56,8 +58,16 @@ export type SecondsField = "seconds_before" | "seconds_after" | "merge_window";
 export const isValidSeconds = (value: number) =>
   Number.isInteger(value) && value >= 0 && value <= MAX_SECONDS;
 
+export const HOTKEYS = Array.from({ length: 11 }, (_, index) => `F${index + 1}`);
+export const MIN_REPLAY_SECONDS = 5;
+export const MAX_REPLAY_SECONDS = 120;
+
+export const isValidReplaySeconds = (value: number) =>
+  Number.isInteger(value) && value >= MIN_REPLAY_SECONDS && value <= MAX_REPLAY_SECONDS;
+
 export const isValidConfig = (config: AppConfig) =>
-  [config.seconds_before, config.seconds_after, config.merge_window].every(isValidSeconds);
+  [config.seconds_before, config.seconds_after, config.merge_window].every(isValidSeconds) &&
+  isValidReplaySeconds(config.replay_seconds);
 
 /** Dokłada bieżącą wartość, gdy nie ma jej na liście, np. po ręcznej edycji `config.json`. */
 export const withCurrent = <T>(options: T[], current: T): T[] =>

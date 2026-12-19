@@ -16,6 +16,8 @@ export interface AppConfig {
   recording_mode: RecordingMode;
   /** Akcje, dla których tryb „Tylko akcje” zostawia powtórkę. */
   keep_events: EventType[];
+  replay_hotkey: string;
+  replay_seconds: number;
 }
 
 export type Language = "pl" | "en";

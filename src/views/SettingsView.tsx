@@ -4,11 +4,15 @@ import { errorText } from "../format";
 import { t } from "../i18n";
 import {
   DEFAULT_CONFIG,
+  HOTKEYS,
   KEEP_GROUPS,
   type KeepGroup,
+  MAX_REPLAY_SECONDS,
   MAX_SECONDS,
+  MIN_REPLAY_SECONDS,
   type SecondsField,
   isValidConfig,
+  isValidReplaySeconds,
   isValidSeconds,
   keepsGroup,
   toggleGroup,
@@ -106,6 +110,9 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
     <SecondsInput
       label={label}
       hint={hint}
+      min={0}
+      max={MAX_SECONDS}
+      valid={isValidSeconds(config[field])}
       value={config[field]}
       onChange={(value) => update({ [field]: value })}
     />
@@ -209,6 +216,26 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
               hint={t("settings.ultimatesHint")}
               checked={config.track_ultimates}
               onChange={(track_ultimates) => update({ track_ultimates })}
+            />
+          </Panel>
+
+          <Panel title={t("settings.replay")}>
+            <Select
+              label={t("settings.hotkey")}
+              hint={t("settings.hotkeyHint")}
+              value={config.replay_hotkey}
+              options={withCurrent(HOTKEYS, config.replay_hotkey)}
+              optionLabel={(value) => value}
+              onChange={(replay_hotkey) => update({ replay_hotkey })}
+            />
+            <SecondsInput
+              label={t("settings.replaySeconds")}
+              hint={t("settings.replaySecondsHint")}
+              min={MIN_REPLAY_SECONDS}
+              max={MAX_REPLAY_SECONDS}
+              valid={isValidReplaySeconds(config.replay_seconds)}
+              value={config.replay_seconds}
+              onChange={(replay_seconds) => update({ replay_seconds })}
             />
           </Panel>
 
@@ -347,20 +374,22 @@ function Select({ label, hint, disabled, value, options, optionLabel, onChange }
 interface SecondsInputProps {
   label: string;
   hint: string;
+  min: number;
+  max: number;
+  valid: boolean;
   value: number;
   onChange: (value: number) => void;
 }
 
-function SecondsInput({ label, hint, value, onChange }: SecondsInputProps) {
-  const valid = isValidSeconds(value);
+function SecondsInput({ label, hint, min, max, valid, value, onChange }: SecondsInputProps) {
   return (
-    <Field label={label} hint={valid ? hint : t("settings.range", { min: 0, max: MAX_SECONDS })}>
+    <Field label={label} hint={valid ? hint : t("settings.range", { min, max })}>
       {(id) => (
         <input
           id={id}
           type="number"
-          min={0}
-          max={MAX_SECONDS}
+          min={min}
+          max={max}
           step={1}
           aria-invalid={!valid}
           className="input aria-invalid:border-death"

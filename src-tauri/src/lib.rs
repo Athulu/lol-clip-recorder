@@ -2,6 +2,7 @@ pub mod commands;
 pub mod config;
 pub mod error;
 pub mod ffmpeg;
+mod hotkey;
 mod job;
 pub mod library;
 pub mod migration;
@@ -10,22 +11,57 @@ pub mod riot_api;
 pub mod session;
 mod system_audio;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::{mpsc, oneshot};
 
 use commands::{ConfigStore, StartupNotices};
 use error::ErrorInfo;
-use ffmpeg::Recorder;
-use session::SessionEvent;
+use ffmpeg::{FfmpegError, Recorder};
+use hotkey::ReplayHotkey;
+use models::AppConfig;
+use session::{Recording, SessionEvent};
 
 /// Zdarzenie dla frontendu: w historii pojawił się nowy mecz.
 const MATCH_SAVED: &str = "match-saved";
 /// Zdarzenie dla frontendu z błędem (`ErrorInfo`) dotyczącym z nagrywaniem.
 const RECORDING_ERROR: &str = "recording-error";
+
+/// Nagranie meczu z klawiszem powtórki, który działa tylko w jego trakcie.
+struct MatchRecorder {
+    recorder: Recorder,
+    hotkey: Option<ReplayHotkey>,
+}
+
+impl MatchRecorder {
+    /// Zajęty klawisz nie przerywa nagrania, tylko zgłasza błąd.
+    fn start(app: &AppHandle, config: &AppConfig, path: &Path) -> Result<Self, FfmpegError> {
+        let recorder = Recorder::start(config, path)?;
+        let hotkey = ReplayHotkey::register(&config.replay_hotkey);
+        if hotkey.is_none() {
+            let error = ErrorInfo::new("hotkey_taken").with("key", &config.replay_hotkey);
+            report_error(app, error);
+        }
+        Ok(Self { recorder, hotkey })
+    }
+}
+
+impl Recording for MatchRecorder {
+    fn replay_marks(&self) -> Vec<Instant> {
+        self.hotkey
+            .as_ref()
+            .map_or_else(Vec::new, ReplayHotkey::presses)
+    }
+
+    fn stop(self) -> Result<PathBuf, FfmpegError> {
+        drop(self.hotkey);
+        self.recorder.stop()
+    }
+}
 
 /// Wykrywanie meczów i nagrywanie działające w tle.
 struct Background {
@@ -44,7 +80,7 @@ impl Background {
                 session::run(
                     signals_rx,
                     || session_app.state::<ConfigStore>().load(),
-                    Recorder::start,
+                    |config, path| MatchRecorder::start(&session_app, config, path),
                     |event| match event {
                         SessionEvent::Saved => {
                             let _ = session_app.emit(MATCH_SAVED, ());

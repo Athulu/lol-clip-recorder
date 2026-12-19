@@ -17,6 +17,11 @@ use crate::riot_api::{merge_events, MatchSignal, MatchSummary};
 
 /// Trwające nagranie; w testach zastępuje je gotowy plik.
 pub trait Recording {
+    /// Chwile, w których gracz poprosił o powtórkę.
+    fn replay_marks(&self) -> Vec<Instant> {
+        Vec::new()
+    }
+
     fn stop(self) -> Result<PathBuf, FfmpegError>;
 }
 
@@ -159,6 +164,7 @@ fn finish<R: Recording>(
 
     // Plik po przerwanym nagraniu (np. z braku miejsca) zwykle da się odtworzyć,
     // więc błąd jest zgłaszany, ale mecz i tak trafia do historii.
+    let marks = recorder.replay_marks();
     let stop_requested = Instant::now();
     let stopped = recorder.stop();
     let completed_at = stopped.is_ok().then_some(stop_requested);
@@ -170,8 +176,19 @@ fn finish<R: Recording>(
         .and_then(|duration_sec| {
             let started = recording_start(signalled, confirmed, completed_at, duration_sec);
             let game_time_at_start = game_time + (started - signalled).as_secs_f64();
-            let (events, clip_windows) =
+            let (events, mut clip_windows) =
                 recorded_events(&config, summary.events, game_time_at_start, duration_sec);
+            let marks = marks
+                .iter()
+                .filter_map(|mark| mark.checked_duration_since(started))
+                .map(|time| time.as_secs_f64());
+            clip_windows.extend(manual_windows(
+                marks,
+                &events,
+                config.replay_seconds,
+                duration_sec,
+            ));
+            clip_windows.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
             let metadata = MatchMetadata {
                 id,
                 video_path: library::path_text(&files.video),
@@ -188,10 +205,12 @@ fn finish<R: Recording>(
         });
     // Przerwane nagranie zostaje w całości, bo powtórki z niego mogą być niepełne.
     if let (Ok(metadata), true) = (&saved, completed_at.is_some()) {
-        if config.recording_mode == RecordingMode::Actions {
-            if let Err(err) = keep_only_actions(&files, metadata, &config.keep_events) {
-                notify(SessionEvent::Failed(err.into()));
-            }
+        let cut = match config.recording_mode {
+            RecordingMode::Full => save_manual_replays(&files, metadata),
+            RecordingMode::Actions => keep_only_actions(&files, metadata, &config.keep_events),
+        };
+        if let Err(err) = cut {
+            notify(SessionEvent::Failed(err.into()));
         }
     }
     notify(match saved {
@@ -248,6 +267,42 @@ fn recorded_events(
         window.end_sec = window.end_sec.min(duration_sec);
     }
     (events, windows)
+}
+
+/// Okna kończące się w chwilach naciśnięcia klawisza. Naciśnięcie w pierwszej sekundzie
+/// nagrania nie ma czego zapisać.
+fn manual_windows(
+    marks: impl Iterator<Item = f64>,
+    events: &[GameEvent],
+    seconds: u64,
+    duration_sec: f64,
+) -> Vec<ClipWindow> {
+    marks
+        .map(|mark| mark.min(duration_sec))
+        .filter(|mark| *mark >= 1.0)
+        .map(|end_sec| {
+            let start_sec = (end_sec - seconds as f64).max(0.0);
+            let inside = |event: &&GameEvent| (start_sec..=end_sec).contains(&event.time_sec);
+            ClipWindow {
+                start_sec,
+                end_sec,
+                events: events.iter().filter(inside).cloned().collect(),
+                kind: WindowKind::Manual,
+                ..ClipWindow::default()
+            }
+        })
+        .collect()
+}
+
+/// Zapisuje powtórki z klawisza, gdy zostaje pełne nagranie.
+fn save_manual_replays(files: &MatchFiles, metadata: &MatchMetadata) -> Result<(), LibraryError> {
+    let is_manual = |window: &ClipWindow| window.kind == WindowKind::Manual;
+    if !metadata.clip_windows.iter().any(is_manual) {
+        return Ok(());
+    }
+    let mut metadata = metadata.clone();
+    library::cut_replays(files, &mut metadata.clip_windows, is_manual)?;
+    library::save_metadata(&files.metadata, &metadata)
 }
 
 /// Wycina powtórki i dopiero potem usuwa pełne nagranie. Po każdym błędzie zostaje ono
@@ -336,9 +391,14 @@ mod tests {
     struct FakeRecording {
         path: PathBuf,
         fails: bool,
+        marks: Vec<Instant>,
     }
 
     impl Recording for FakeRecording {
+        fn replay_marks(&self) -> Vec<Instant> {
+            self.marks.clone()
+        }
+
         fn stop(self) -> Result<PathBuf, FfmpegError> {
             if self.fails {
                 return Err(FfmpegError::Failed("brak miejsca".to_string()));
@@ -360,6 +420,7 @@ mod tests {
         Ok(FakeRecording {
             path: path.to_path_buf(),
             fails,
+            marks: Vec::new(),
         })
     }
 
@@ -702,5 +763,52 @@ mod tests {
         let saved = library::list_matches(dir.path()).unwrap().remove(0);
         assert_eq!(saved.recording_mode, RecordingMode::Full);
         assert!(!files.replays.exists());
+    }
+
+    #[test]
+    fn key_presses_become_windows_of_last_seconds() {
+        let events = [
+            event(1, 4.0, EventType::Death),
+            event(2, 30.0, EventType::Assist),
+        ];
+        let windows = manual_windows([0.5, 8.0, 40.0, 130.0].into_iter(), &events, 15, 100.0);
+        let spans: Vec<_> = windows
+            .iter()
+            .map(|w| (w.start_sec, w.end_sec, w.events.len()))
+            .collect();
+        assert_eq!(spans, [(0.0, 8.0, 1), (25.0, 40.0, 1), (85.0, 100.0, 0)]);
+        assert!(windows.iter().all(|w| w.kind == WindowKind::Manual));
+    }
+
+    #[test]
+    fn replay_on_demand_is_saved_in_both_modes() {
+        for recording_mode in [RecordingMode::Full, RecordingMode::Actions] {
+            let dir = tempdir().unwrap();
+            let config = AppConfig {
+                recording_mode,
+                replay_seconds: 5,
+                ..config(dir.path())
+            };
+            let notices = run_with(
+                &config,
+                vec![started(600.0), ended(Vec::new())],
+                |_, path| {
+                    let mut recording = fake_recording(path, false)?;
+                    // Nagranie w teście „zaczyna się” przed chwilą, a trwa 20 s.
+                    recording.marks = vec![Instant::now() + Duration::from_secs(12)];
+                    Ok(recording)
+                },
+            );
+            assert!(matches!(notices[..], [SessionEvent::Saved]), "{notices:?}");
+            let clips = library::list_clips(dir.path()).unwrap();
+            let [clip] = &clips[..] else {
+                panic!("{clips:?}");
+            };
+            assert!(clip.hotkey);
+            let length = ffmpeg::media_duration(Path::new(&clip.path)).unwrap();
+            assert!((4.5..=6.6).contains(&length), "{length}");
+            let saved = library::list_matches(dir.path()).unwrap().remove(0);
+            assert_eq!(saved.recording_mode, recording_mode);
+        }
     }
 }

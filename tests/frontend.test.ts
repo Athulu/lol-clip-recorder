@@ -108,6 +108,9 @@ test("ustawienia z błędnymi sekundami nie przechodzą", () => {
   for (const merge_window of [Number.NaN, -1, 1.5, 301]) {
     assert.ok(!isValidConfig({ ...DEFAULT_CONFIG, merge_window }));
   }
+  for (const replay_seconds of [Number.NaN, 4, 15.5, 121]) {
+    assert.ok(!isValidConfig({ ...DEFAULT_CONFIG, replay_seconds }));
+  }
 });
 
 test("wybór zachowywanych akcji obejmuje całe grupy", () => {
