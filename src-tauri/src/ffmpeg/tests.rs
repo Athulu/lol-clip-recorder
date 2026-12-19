@@ -1,0 +1,350 @@
+use super::*;
+use tempfile::tempdir;
+
+fn config() -> AppConfig {
+    AppConfig {
+        mic_device: "Mikrofon (USB)".to_string(),
+        ..AppConfig::default()
+    }
+}
+
+fn record_args(config: &AppConfig) -> Vec<String> {
+    build_record_args(config, Path::new("match_1.mkv"))
+        .unwrap()
+        .into_iter()
+        .map(|arg| arg.into_string().unwrap())
+        .collect()
+}
+
+fn has(args: &[String], expected: &[&str]) -> bool {
+    args.windows(expected.len())
+        .any(|window| window == expected)
+}
+
+fn run(program: &str, args: &[&str], path: &Path) -> String {
+    let output = Command::new(program).args(args).arg(path).output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{stderr}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Nagranie 5 s z obrazem i dwiema ścieżkami dźwięku.
+fn synthetic_match(path: &Path) {
+    #[rustfmt::skip]
+    run("ffmpeg", &[
+        "-loglevel", "error",
+        "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-map", "0:v", "-map", "1:a", "-map", "2:a", "-t", "5",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "30", "-c:a", "aac",
+    ], path);
+}
+
+fn probe(entries: &str, path: &Path) -> Vec<String> {
+    let args = ["-v", "error", "-show_entries", entries, "-of", "csv=p=0"];
+    run("ffprobe", &args, path)
+        .lines()
+        .map(|line| line.trim().trim_matches(',').to_string())
+        .collect()
+}
+
+fn duration(path: &Path) -> f64 {
+    probe("format=duration", path)[0].parse().unwrap()
+}
+
+fn stream_types(path: &Path) -> Vec<String> {
+    probe("stream=codec_type", path)
+}
+
+#[test]
+fn record_args_for_default_config() {
+    let args = record_args(&config());
+
+    assert!(has(&args, &["-c:v", "h264_nvenc"]));
+    assert!(has(&args, &["-r", "60"]));
+    assert!(has(&args, &["-g", "60"]));
+    assert!(has(&args, &["-b:v", "12441k"]));
+    assert!(args.iter().any(|arg| arg.contains("framerate=60,")));
+    assert!(args.iter().any(|arg| arg.starts_with("scale=1920:1080:")));
+    assert!(has(&args, &["-f", "matroska", "match_1.mkv"]));
+}
+
+#[test]
+fn record_args_follow_resolution_fps_and_encoder() {
+    for (resolution, scale, fps, encoder) in [
+        ("1280x720", "scale=1280:720:", 30, "h264_amf"),
+        ("2560x1440", "scale=2560:1440:", 60, "h264_qsv"),
+        ("3840x2160", "scale=3840:2160:", 120, "h264_nvenc"),
+    ] {
+        let args = record_args(&AppConfig {
+            resolution: resolution.to_string(),
+            fps,
+            encoder: encoder.to_string(),
+            ..config()
+        });
+        let framerate = format!("framerate={fps},");
+        assert!(has(&args, &["-c:v", encoder]));
+        assert!(has(&args, &["-r", &fps.to_string()]));
+        assert!(args.iter().any(|arg| arg.starts_with(scale)), "{args:?}");
+        assert!(args.iter().any(|arg| arg.contains(&framerate)), "{args:?}");
+    }
+}
+
+#[test]
+fn system_audio_and_microphone_are_separate_tracks() {
+    let args = record_args(&config());
+
+    assert!(has(&args, &["-i", "audio=Mikrofon (USB)"]));
+    assert!(has(&args, &["-i", &system_audio::pipe_path()]));
+    assert!(has(&args, &["-map", "2:v"]));
+    assert!(has(
+        &args,
+        &["-map", "1:a", "-metadata:s:a:0", "title=System"]
+    ));
+    assert!(has(
+        &args,
+        &["-map", "0:a", "-metadata:s:a:1", "title=Mikrofon"]
+    ));
+}
+
+#[test]
+fn disabled_audio_is_left_out() {
+    let mic_only = record_args(&AppConfig {
+        audio_system: false,
+        ..config()
+    });
+    assert!(has(&mic_only, &["-map", "1:v"]));
+    assert!(has(
+        &mic_only,
+        &["-map", "0:a", "-metadata:s:a:0", "title=Mikrofon"]
+    ));
+    assert!(!mic_only.contains(&system_audio::pipe_path()));
+
+    let silent = record_args(&AppConfig {
+        audio_system: false,
+        audio_mic: false,
+        ..config()
+    });
+    assert!(has(&silent, &["-map", "0:v"]));
+    assert!(!silent.iter().any(|arg| arg == "dshow" || arg == "-c:a"));
+}
+
+#[test]
+fn invalid_config_is_rejected() {
+    let bad_resolution = |resolution: &str| AppConfig {
+        resolution: resolution.to_string(),
+        ..config()
+    };
+    for config in [
+        bad_resolution("1920"),
+        bad_resolution("0x1080"),
+        bad_resolution("1921x1080"),
+        bad_resolution("1920x1080,crop=1"),
+        AppConfig { fps: 0, ..config() },
+        AppConfig {
+            encoder: "mpeg2".to_string(),
+            ..config()
+        },
+    ] {
+        let result = build_record_args(&config, Path::new("out.mkv"));
+        assert!(matches!(result, Err(FfmpegError::InvalidConfig(_))));
+    }
+}
+
+#[test]
+fn audio_devices_are_parsed_from_listing() {
+    let listing = r#"
+[in#0 @ 01] "Integrated Camera" (video)
+[in#0 @ 01]   Alternative name "@device_pnp_\\?\usb#vid_13d3"
+[in#0 @ 01] "Mikrofon zestawu słuchawkowego (Razer Kraken 7.1 V2)" (audio)
+[in#0 @ 01]   Alternative name "@device_cm_{33D9A762}\wave_{0A801ECE}"
+[in#0 @ 01] "Zestaw mikrofonów (Realtek(R) Audio)" (audio)
+Error opening input file dummy.
+"#;
+    assert_eq!(
+        parse_audio_devices(listing),
+        [
+            "Mikrofon zestawu słuchawkowego (Razer Kraken 7.1 V2)",
+            "Zestaw mikrofonów (Realtek(R) Audio)"
+        ]
+    );
+}
+
+#[test]
+fn microphone_choice() {
+    let available = ["A".to_string(), "B".to_string()];
+    let choose = |wanted: &str, default: Option<&str>| {
+        choose_microphone(wanted, &available, || default.map(str::to_string))
+    };
+    assert_eq!(choose("default", Some("B")).as_deref(), Some("B"));
+    assert_eq!(choose("default", Some("X")).as_deref(), Some("A"));
+    assert_eq!(choose("", None).as_deref(), Some("A"));
+    assert_eq!(choose("B", Some("A")).as_deref(), Some("B"));
+    assert_eq!(choose("Odłączony", Some("A")), None);
+    assert_eq!(choose_microphone("default", &[], || None), None);
+}
+
+#[test]
+fn clip_is_cut_from_synthetic_match() {
+    let dir = tempdir().unwrap();
+    // Polskie znaki i spacja sprawdzają przekazywanie ścieżek.
+    let source = dir.path().join("mecz żółw.mkv");
+    let clip = dir.path().join("klip żółw.mp4");
+    synthetic_match(&source);
+
+    export_clip(&source, 1.0, 3.0, &clip).unwrap();
+
+    assert!(fs::metadata(&clip).unwrap().len() > 0);
+    let length = duration(&clip);
+    assert!((1.8..=2.2).contains(&length), "{length}");
+    assert_eq!(stream_types(&clip), ["video", "audio", "audio"]);
+}
+
+#[test]
+fn invalid_clip_requests_are_rejected() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("match.mkv");
+    let clip = dir.path().join("clip.mp4");
+    fs::write(&source, "to nie jest wideo").unwrap();
+
+    for (start, end) in [(3.0, 1.0), (1.0, 1.0), (-1.0, 2.0), (0.0, f64::NAN)] {
+        assert!(matches!(
+            export_clip(&source, start, end, &clip),
+            Err(FfmpegError::InvalidRange { .. })
+        ));
+    }
+    for (input, output) in [
+        (&dir.path().join("brak.mkv"), &clip),
+        (&source, &source),
+        (&source, &clip),
+    ] {
+        assert!(matches!(
+            export_clip(input, 0.0, 1.0, output),
+            Err(FfmpegError::Failed(_))
+        ));
+    }
+    assert_eq!(fs::read_to_string(&source).unwrap(), "to nie jest wideo");
+}
+
+#[test]
+fn thumbnail_is_created_within_the_recording_only() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("match.mkv");
+    let thumbnail = dir.path().join("match.jpg");
+    synthetic_match(&source);
+
+    generate_thumbnail(&source, 2.0, &thumbnail).unwrap();
+    assert!(fs::read(&thumbnail).unwrap().starts_with(&[0xFF, 0xD8]));
+
+    let missing = dir.path().join("missing.jpg");
+    assert!(generate_thumbnail(&source, 60.0, &missing).is_err());
+}
+
+/// Argumenty nagrania ze źródła syntetycznego w tempie rzeczywistym.
+fn synthetic_record_args(output: &Path) -> Vec<OsString> {
+    #[rustfmt::skip]
+    let args = [
+        "-re", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30",
+        "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
+        "-f", "matroska",
+    ];
+    let mut args: Vec<OsString> = args.iter().map(OsString::from).collect();
+    args.push(output.into());
+    args
+}
+
+#[test]
+fn recorder_stops_cleanly_on_q() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+
+    let mut recorder =
+        Recorder::spawn(&synthetic_record_args(&output), &output, None, None).unwrap();
+    assert!(recorder.is_running());
+    thread::sleep(Duration::from_secs(1));
+
+    assert_eq!(recorder.stop().unwrap(), output);
+    // Czas trwania trafia do nagłówka dopiero przy poprawnym domknięciu pliku.
+    assert!(duration(&output) >= 0.9);
+}
+
+#[test]
+fn dropped_recorder_closes_the_file() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+    drop(Recorder::spawn(&synthetic_record_args(&output), &output, None, None).unwrap());
+    assert!(duration(&output) > 0.0);
+}
+
+#[test]
+fn recorder_reports_why_ffmpeg_failed_and_keeps_existing_file() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+    fs::write(&output, "poprzednie nagranie").unwrap();
+
+    let result = Recorder::spawn(&synthetic_record_args(&output), &output, None, None);
+
+    match result.err() {
+        Some(FfmpegError::Failed(message)) => {
+            assert!(message.contains("already exists"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(fs::read_to_string(&output).unwrap(), "poprzednie nagranie");
+}
+
+/// Nagrywa przez 4 s prawdziwy ekran i dźwięk systemowy (bez mikrofonu) do folderu
+/// tymczasowego, odtwarzając prawie niesłyszalny ton. `LOL_CLIP_ENCODER` wybiera enkoder inny niż domyślny.
+#[test]
+#[ignore = "wymaga pulpitu i GPU: cargo test -- --ignored"]
+fn records_real_desktop_with_system_audio() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+    let mut config = AppConfig {
+        audio_mic: false,
+        ..AppConfig::default()
+    };
+    if let Ok(encoder) = std::env::var("LOL_CLIP_ENCODER") {
+        config.encoder = encoder;
+    }
+
+    let recorder = Recorder::start(&config, &output).unwrap();
+    assert_eq!(recorder.microphone(), None);
+    #[rustfmt::skip]
+    let tone = Command::new("ffplay").args([
+        "-loglevel", "error", "-nodisp", "-autoexit",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=2,volume=0.02",
+    ]).status().unwrap();
+    assert!(tone.success());
+    thread::sleep(Duration::from_secs(2));
+    recorder.stop().unwrap();
+
+    let length = duration(&output);
+    assert!((3.5..=9.0).contains(&length), "{length}");
+    assert_eq!(stream_types(&output), ["video", "audio"]);
+
+    let samples = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-i"])
+        .arg(&output)
+        .args(["-map", "0:a", "-f", "s16le", "-"])
+        .output()
+        .unwrap()
+        .stdout;
+    let peak = samples
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|sample| i16::from_le_bytes(*sample).unsigned_abs())
+        .max();
+    assert!(peak > Some(5), "nagrała się cisza: {peak:?}");
+
+    // Obie ścieżki muszą kończyć się niemal równocześnie, także gdy nic nie gra.
+    let mut ends = [0.0_f64; 2];
+    for packet in probe("packet=stream_index,pts_time", &output) {
+        let (stream, time) = packet.split_once(',').unwrap();
+        let end = &mut ends[stream.parse::<usize>().unwrap()];
+        *end = end.max(time.parse().unwrap());
+    }
+    assert!((ends[0] - ends[1]).abs() < 0.5, "{ends:?}");
+}

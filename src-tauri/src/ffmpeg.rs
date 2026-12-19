@@ -1,0 +1,486 @@
+//! Nagrywanie, wycinanie klipów i miniaturki przez zewnętrzny proces `ffmpeg`.
+//!
+//! Funkcje blokują wątek do zakończenia pracy ffmpeg.
+
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::fmt;
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::models::AppConfig;
+use crate::system_audio::{self, SystemAudio};
+
+pub const SUPPORTED_ENCODERS: [&str; 3] = ["h264_nvenc", "h264_amf", "h264_qsv"];
+/// Wartość `mic_device` oznaczająca domyślny mikrofon Windows.
+pub const DEFAULT_MIC: &str = "default";
+
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+const STOP_TIMEOUT: Duration = Duration::from_secs(15);
+const WAIT_INTERVAL: Duration = Duration::from_millis(50);
+/// Tyle ostatnich linii stderr trafia do komunikatu o błędzie.
+const STDERR_TAIL_LINES: usize = 10;
+/// Bez tego ffmpeg otwierałby okno konsoli nad grą.
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Debug)]
+pub enum FfmpegError {
+    /// Nie ma programu `ffmpeg` w `PATH`.
+    NotInstalled,
+    Io(io::Error),
+    InvalidConfig(String),
+    InvalidRange {
+        start_sec: f64,
+        end_sec: f64,
+    },
+    /// ffmpeg zakończył się błędem; zawiera końcówkę jego komunikatów.
+    Failed(String),
+    /// ffmpeg nie odpowiedział w wyznaczonym czasie i został zamknięty.
+    Timeout(&'static str),
+}
+
+impl fmt::Display for FfmpegError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotInstalled => {
+                write!(
+                    f,
+                    "Nie znaleziono programu ffmpeg. Zainstaluj go i dodaj do PATH"
+                )
+            }
+            Self::Io(source) => write!(f, "Błąd uruchamiania ffmpeg: {source}"),
+            Self::InvalidConfig(message) => write!(f, "Niepoprawne ustawienia: {message}"),
+            Self::InvalidRange { start_sec, end_sec } => {
+                write!(f, "Niepoprawny zakres czasu: {start_sec} s – {end_sec} s")
+            }
+            Self::Failed(message) => write!(f, "ffmpeg zakończył się błędem: {message}"),
+            Self::Timeout(action) => write!(f, "ffmpeg nie odpowiada ({action})"),
+        }
+    }
+}
+
+impl std::error::Error for FfmpegError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(source) => Some(source),
+            _ => None,
+        }
+    }
+}
+
+fn spawn_error(err: io::Error) -> FfmpegError {
+    match err.kind() {
+        io::ErrorKind::NotFound => FfmpegError::NotInstalled,
+        _ => FfmpegError::Io(err),
+    }
+}
+
+fn ffmpeg_command() -> Command {
+    let mut command = Command::new("ffmpeg");
+    command.arg("-hide_banner").creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+/// Nazwy urządzeń nagrywających dźwięk, czyli mikrofonów widocznych dla DirectShow.
+pub fn list_audio_devices() -> Result<Vec<String>, FfmpegError> {
+    // ffmpeg zawsze kończy tę komendę błędem, bo `dummy` nie jest urządzeniem.
+    let output = ffmpeg_command()
+        .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(spawn_error)?;
+    Ok(parse_audio_devices(&String::from_utf8_lossy(
+        &output.stderr,
+    )))
+}
+
+/// Wybiera linie w postaci `[in#0 @ …] "Nazwa" (audio)`.
+fn parse_audio_devices(listing: &str) -> Vec<String> {
+    listing
+        .lines()
+        .filter_map(|line| {
+            let (name, kind) = line.split_once('"')?.1.rsplit_once('"')?;
+            kind.contains("audio").then(|| name.to_string())
+        })
+        .collect()
+}
+
+fn parse_resolution(resolution: &str) -> Option<(u32, u32)> {
+    let (width, height) = resolution.split_once('x')?;
+    let (width, height) = (width.trim().parse().ok()?, height.trim().parse().ok()?);
+    // H.264 w formacie 4:2:0 wymaga parzystych wymiarów.
+    let valid = |size: u32| (2..=8192).contains(&size) && size.is_multiple_of(2);
+    (valid(width) && valid(height)).then_some((width, height))
+}
+
+/// Argumenty ffmpeg nagrywające główny monitor do pliku `.mkv`.
+///
+/// Ścieżka 1 to dźwięk systemowy, a 2 to mikrofon; wyłączone są pomijane. Dźwięk systemowy
+/// jest czytany z potoku, który obsługuje [`Recorder`]. `mic_device` musi być nazwą z
+/// [`list_audio_devices`]; wartość `default` zamienia na nią [`Recorder::start`].
+pub fn build_record_args(
+    config: &AppConfig,
+    output_path: &Path,
+) -> Result<Vec<OsString>, FfmpegError> {
+    let (width, height) = parse_resolution(&config.resolution).ok_or_else(|| {
+        FfmpegError::InvalidConfig(format!("rozdzielczość \"{}\"", config.resolution))
+    })?;
+    let fps = config.fps;
+    if !(1..=240).contains(&fps) {
+        return Err(FfmpegError::InvalidConfig(format!("{fps} FPS")));
+    }
+    if !SUPPORTED_ENCODERS.contains(&config.encoder.as_str()) {
+        return Err(FfmpegError::InvalidConfig(format!(
+            "enkoder \"{}\"",
+            config.encoder
+        )));
+    }
+
+    let mut args: Vec<OsString> = Vec::new();
+    let mut push = |items: &[&str]| args.extend(items.iter().map(OsString::from));
+
+    // Mikrofon otwiera się najdłużej, a obraz najkrócej, więc ta kolejność zmniejsza
+    // przesunięcie między ścieżkami.
+    let mut inputs = 0;
+    let mut mic_input = None;
+    if config.audio_mic {
+        push(&["-thread_queue_size", "1024", "-f", "dshow"]);
+        push(&["-audio_buffer_size", "50"]);
+        push(&["-i", &format!("audio={}", config.mic_device)]);
+        mic_input = Some(inputs);
+        inputs += 1;
+    }
+    let mut system_input = None;
+    if config.audio_system {
+        push(&["-thread_queue_size", "1024", "-f", "s16le"]);
+        push(&["-ar", &system_audio::SAMPLE_RATE.to_string()]);
+        push(&["-ch_layout", "stereo"]);
+        push(&["-probesize", "32", "-analyzeduration", "0"]);
+        push(&["-i", &system_audio::pipe_path()]);
+        system_input = Some(inputs);
+        inputs += 1;
+    }
+    // Klatki przechodzą przez pamięć RAM, bo w laptopach z dwoma GPU ekran obsługuje zwykle
+    // inna karta niż ta, która koduje, i bezpośrednie przekazanie tekstury się nie udaje.
+    push(&["-f", "lavfi", "-i"]);
+    push(&[&format!(
+        "ddagrab=output_idx=0:framerate={fps},hwdownload,format=bgra"
+    )]);
+
+    push(&["-map", &format!("{inputs}:v")]);
+    let mut track = 0;
+    for (input, title) in [(system_input, "System"), (mic_input, "Mikrofon")] {
+        let Some(input) = input else { continue };
+        push(&["-map", &format!("{input}:a")]);
+        push(&[&format!("-metadata:s:a:{track}"), &format!("title={title}")]);
+        push(&[&format!("-filter:a:{track}"), "aresample=async=1000"]);
+        track += 1;
+    }
+
+    push(&["-vf"]);
+    push(&[&format!(
+        "scale={width}:{height}:force_original_aspect_ratio=decrease,\
+         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=nv12"
+    )]);
+    // 0,1 bita na piksel, czyli około 12 Mb/s dla 1080p60.
+    let bitrate_k = u64::from(width) * u64::from(height) * u64::from(fps) / 10_000;
+    push(&["-c:v", &config.encoder]);
+    push(&["-b:v", &format!("{bitrate_k}k")]);
+    push(&["-maxrate", &format!("{}k", bitrate_k * 3 / 2)]);
+    push(&["-bufsize", &format!("{}k", bitrate_k * 2)]);
+    // Klatka kluczowa co sekundę, bo `-c copy` tnie tylko na klatkach kluczowych.
+    push(&["-g", &fps.to_string()]);
+    push(&["-fps_mode", "cfr", "-r", &fps.to_string()]);
+    if track > 0 {
+        push(&["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]);
+    }
+    push(&["-f", "matroska"]);
+    args.push(output_path.into());
+    Ok(args)
+}
+
+/// Trwające nagranie. Porzucenie bez [`Recorder::stop`] też bezpiecznie je kończy.
+pub struct Recorder {
+    child: Child,
+    stdin: ChildStdin,
+    stderr: Option<JoinHandle<String>>,
+    /// Musi żyć do końca procesu ffmpeg, bo zasila jego wejście.
+    _system_audio: Option<SystemAudio>,
+    microphone: Option<String>,
+    output_path: PathBuf,
+}
+
+impl Recorder {
+    /// Rozpoczyna nagrywanie i wraca, gdy ffmpeg koduje już obraz.
+    ///
+    /// Brak wybranego mikrofonu nie przerywa nagrania: powstaje bez tej ścieżki, co pokazuje
+    /// [`Recorder::microphone`]. Istniejący plik nie zostanie nadpisany.
+    pub fn start(config: &AppConfig, output_path: &Path) -> Result<Self, FfmpegError> {
+        let mut config = config.clone();
+        let microphone = if config.audio_mic {
+            choose_microphone(
+                &config.mic_device,
+                &list_audio_devices()?,
+                system_audio::default_microphone,
+            )
+        } else {
+            None
+        };
+        config.audio_mic = microphone.is_some();
+        config.mic_device = microphone.clone().unwrap_or_default();
+
+        let args = build_record_args(&config, output_path)?;
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent).map_err(FfmpegError::Io)?;
+        }
+        let system_audio = if config.audio_system {
+            Some(SystemAudio::start().map_err(FfmpegError::Io)?)
+        } else {
+            None
+        };
+        Self::spawn(&args, output_path, system_audio, microphone)
+    }
+
+    fn spawn(
+        args: &[OsString],
+        output_path: &Path,
+        system_audio: Option<SystemAudio>,
+        microphone: Option<String>,
+    ) -> Result<Self, FfmpegError> {
+        let mut child = ffmpeg_command()
+            .args(["-n", "-loglevel", "warning", "-nostats"])
+            .args(["-progress", "pipe:1", "-stats_period", "0.1"])
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(spawn_error)?;
+        let (Some(stdin), Some(stdout), Some(stderr)) =
+            (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
+            let _ = child.kill();
+            return Err(FfmpegError::Io(io::Error::other("brak potoków procesu")));
+        };
+
+        // Oba strumienie trzeba czytać do końca, inaczej pełny bufor zatrzymałby ffmpeg.
+        let (started_tx, started_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut started_tx = Some(started_tx);
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if is_frame_progress(&line) {
+                    if let Some(started) = started_tx.take() {
+                        let _ = started.send(());
+                    }
+                }
+            }
+        });
+        let mut recorder = Self {
+            child,
+            stdin,
+            stderr: Some(thread::spawn(move || read_tail(stderr))),
+            _system_audio: system_audio,
+            microphone,
+            output_path: output_path.to_path_buf(),
+        };
+
+        match started_rx.recv_timeout(START_TIMEOUT) {
+            Ok(()) => Ok(recorder),
+            Err(RecvTimeoutError::Timeout) => {
+                recorder.kill();
+                Err(FfmpegError::Timeout("start nagrywania"))
+            }
+            // Zamknięte stdout bez żadnej klatki oznacza, że ffmpeg się zakończył.
+            Err(RecvTimeoutError::Disconnected) => {
+                recorder.kill();
+                Err(FfmpegError::Failed(recorder.take_stderr()))
+            }
+        }
+    }
+
+    /// Kończy nagranie klawiszem `q`, dzięki czemu ffmpeg domyka plik.
+    ///
+    /// Po błędzie plik `.mkv` może istnieć i zwykle da się go odtworzyć do miejsca przerwania.
+    pub fn stop(mut self) -> Result<PathBuf, FfmpegError> {
+        self.request_quit();
+        match self.wait(STOP_TIMEOUT)? {
+            Some(status) if status.success() => Ok(self.output_path.clone()),
+            Some(_) => Err(FfmpegError::Failed(self.take_stderr())),
+            None => {
+                self.kill();
+                Err(FfmpegError::Timeout("zatrzymanie nagrywania"))
+            }
+        }
+    }
+
+    /// Nazwa nagrywanego mikrofonu albo `None`, gdy nagranie go nie zawiera.
+    pub fn microphone(&self) -> Option<&str> {
+        self.microphone.as_deref()
+    }
+
+    /// `false`, gdy ffmpeg przerwał nagranie, np. z braku miejsca na dysku.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Błąd zapisu jest pomijany: oznacza, że proces już nie działa, a powód poda kod wyjścia.
+    fn request_quit(&mut self) {
+        let _ = self.stdin.write_all(b"q");
+        let _ = self.stdin.flush();
+    }
+
+    fn wait(&mut self, timeout: Duration) -> Result<Option<ExitStatus>, FfmpegError> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.child.try_wait().map_err(FfmpegError::Io)? {
+                return Ok(Some(status));
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            thread::sleep(WAIT_INTERVAL);
+        }
+    }
+
+    fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn take_stderr(&mut self) -> String {
+        self.stderr
+            .take()
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        if self.is_running() {
+            self.request_quit();
+            if !matches!(self.wait(STOP_TIMEOUT), Ok(Some(_))) {
+                self.kill();
+            }
+        }
+    }
+}
+
+fn is_frame_progress(line: &str) -> bool {
+    line.strip_prefix("frame=")
+        .and_then(|frames| frames.trim().parse::<u64>().ok())
+        .is_some_and(|frames| frames > 0)
+}
+
+fn read_tail(stream: impl Read) -> String {
+    let mut reader = BufReader::new(stream);
+    let mut tail: VecDeque<String> = VecDeque::new();
+    let mut line = Vec::new();
+    while matches!(reader.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+        if tail.len() == STDERR_TAIL_LINES {
+            tail.pop_front();
+        }
+        tail.push_back(String::from_utf8_lossy(&line).trim_end().to_string());
+        line.clear();
+    }
+    Vec::from(tail).join("\n")
+}
+
+/// Wybiera mikrofon z listy dshow. Wskazany z nazwy, ale odłączony, daje `None`,
+/// aby nie nagrywać po cichu z innego urządzenia.
+fn choose_microphone(
+    wanted: &str,
+    available: &[String],
+    system_default: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let wanted = wanted.trim();
+    if !wanted.is_empty() && wanted != DEFAULT_MIC {
+        return available.iter().find(|name| *name == wanted).cloned();
+    }
+    system_default()
+        .filter(|name| available.contains(name))
+        .or_else(|| available.first().cloned())
+}
+
+/// Wycina fragment bez ponownego kodowania, zachowując wszystkie ścieżki.
+///
+/// Cięcie wypada na klatce kluczowej, więc klip może zacząć się do 1 s wcześniej.
+/// Istniejący plik `output` zostanie nadpisany.
+pub fn export_clip(
+    source: &Path,
+    start_sec: f64,
+    end_sec: f64,
+    output: &Path,
+) -> Result<(), FfmpegError> {
+    if !(start_sec.is_finite() && end_sec.is_finite() && 0.0 <= start_sec && start_sec < end_sec) {
+        return Err(FfmpegError::InvalidRange { start_sec, end_sec });
+    }
+    let (start, end) = (format!("{start_sec:.3}"), format!("{end_sec:.3}"));
+    run_to_file(source, output, |command| {
+        command
+            .args(["-ss", &start, "-to", &end, "-i"])
+            .arg(source)
+            .args(["-map", "0", "-c", "copy", "-movflags", "+faststart"]);
+    })
+}
+
+/// Zapisuje klatkę z `time_sec` jako obraz o szerokości 640 px.
+pub fn generate_thumbnail(source: &Path, time_sec: f64, output: &Path) -> Result<(), FfmpegError> {
+    if !(time_sec.is_finite() && time_sec >= 0.0) {
+        return Err(FfmpegError::InvalidRange {
+            start_sec: time_sec,
+            end_sec: time_sec,
+        });
+    }
+    let time = format!("{time_sec:.3}");
+    run_to_file(source, output, |command| {
+        command
+            .args(["-ss", &time, "-i"])
+            .arg(source)
+            .args(["-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "3"])
+            .args(["-update", "1"]);
+    })
+}
+
+fn run_to_file(
+    source: &Path,
+    output: &Path,
+    add_args: impl FnOnce(&mut Command),
+) -> Result<(), FfmpegError> {
+    let source_path = fs::canonicalize(source).map_err(|err| {
+        FfmpegError::Failed(format!("nie można otworzyć {}: {err}", source.display()))
+    })?;
+    if fs::canonicalize(output).is_ok_and(|output_path| output_path == source_path) {
+        return Err(FfmpegError::Failed(
+            "plik wynikowy nie może zastąpić nagrania".to_string(),
+        ));
+    }
+
+    let mut command = ffmpeg_command();
+    command.args(["-y", "-loglevel", "error"]);
+    add_args(&mut command);
+    let result = command
+        .arg(output)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(spawn_error)?;
+    if !result.status.success() {
+        return Err(FfmpegError::Failed(read_tail(result.stderr.as_slice())));
+    }
+    // Dla czasu za końcem nagrania ffmpeg może zgłosić sukces, choć nic nie zapisał.
+    match fs::metadata(output) {
+        Ok(metadata) if metadata.len() > 0 => Ok(()),
+        _ => Err(FfmpegError::Failed(
+            "nagranie nie zawiera wskazanego fragmentu".to_string(),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests;
