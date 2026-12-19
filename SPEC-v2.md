@@ -15,6 +15,7 @@ Dokument uzupełnia `SPEC.md`. Tam, gdzie się różnią (układ folderu nagrań
 | Otwieranie folderu z zaznaczonym plikiem | Przycisk przy każdym meczu i każdej powtórce | 6 |
 | Ładniejsze okno akcji | Jednakowe kafelki, grupowanie „Asysta ×3”, cienki pasek przewijania | 7 |
 | Widoczne ręcznie wycięte klipy | Osobna sekcja „Moje klipy” w Historii i w widoku meczu | 7.1 |
+| Wybór języka | Polski lub angielski w Ustawieniach | 7.2 |
 | Mniejsze pliki w 1080p60 | Niższy bitrate, HEVC do wyboru | 8 |
 
 O zapisywaniu samych akcji były w wiadomości dwa zdania. Opisują to samo, więc powstaje jedno ustawienie.
@@ -176,6 +177,19 @@ Dziś ręcznie wyciętych klipów nie widać w aplikacji. Leżą tylko w podfold
 
 **Technicznie:** lista powstaje z plików w folderach `klipy`, a fragment jest odczytywany z nazwy. Po ręcznej zmianie nazwy klip nadal jest widoczny, tylko z nazwą pliku zamiast fragmentu. Miniaturka powstaje przy eksporcie, a dla przeniesionych klipów przy pierwszym wyświetleniu. Cztery obecne klipy pojawią się w sekcji po migracji.
 
+### 7.2. Język aplikacji
+
+W Ustawieniach, na samej górze, pojawia się pole **Język / Language**: Polski (domyślny) albo English.
+
+- Zmiana działa po zapisaniu ustawień, od razu i bez ponownego uruchamiania.
+- Tłumaczony jest cały interfejs: przyciski, ustawienia z podpowiedziami, powiadomienia, komunikaty o błędach, opisy dla czytników ekranu, a także format dat i liczba mnoga („2 okna akcji”, „2 action windows”).
+- Nazwy akcji też zmieniają język, również w starych meczach, np. „Asysta ×3” i „Assist ×3”. Wynikają z typu zdarzenia, a nie z tekstu zapisanego w pliku meczu.
+- Nazwy folderów i plików na dysku pozostają takie same w obu językach, żeby zmiana ustawienia nie tworzyła drugiego układu.
+- Nazwy postaci pochodzą z gry, więc mają język klienta League of Legends.
+- Szczegóły błędów zgłaszane przez ffmpeg i Windows są pokazywane bez tłumaczenia.
+
+**Technicznie:** teksty trafiają do dwóch słowników we frontendzie, bez dodatkowej biblioteki. Backend zwraca dziś gotowe komunikaty po polsku, a po zmianie zwróci kod błędu z parametrami, które tłumaczy frontend. Brak tłumaczenia w jednym ze słowników przerywa `npm run build`. Gdy pliku ustawień nie da się odczytać, aplikacja używa polskiego.
+
 ## 8. Mniejsze pliki przy 1920×1080 i 60 klatkach
 
 **Tak: o około jedną trzecią przy niewielkiej stracie jakości, a o połowę przy stracie, którą można już zauważyć.** Rozdzielczość i liczba klatek się nie zmieniają. Razem z trybem „Tylko akcje” daje to około 64–72% mniej niż dziś.
@@ -194,7 +208,7 @@ Próbki pochodzą z trzech Twoich meczów (110 sekund równomiernie wybranych fr
 
 Godzina nagrania obejmuje obie ścieżki dźwiękowe i jest wyliczona z bitrate'u.
 
-**Ograniczenie pomiaru:** źródłem były gotowe nagrania H.264, a nie surowy obraz z gry. To faworyzuje H.264, więc przewaga HEVC może być w praktyce większa niż tutaj. Uczciwe porównanie wymaga krótkiego, bezstratnego nagrania z gry i jest pierwszym krokiem etapu 11.
+**Ograniczenie pomiaru:** źródłem były gotowe nagrania H.264, a nie surowy obraz z gry. To faworyzuje H.264, więc przewaga HEVC może być w praktyce większa niż tutaj. Uczciwe porównanie wymaga krótkiego, bezstratnego nagrania z gry i jest pierwszym krokiem etapu 12.
 
 ### Razem z trybem „Tylko akcje”
 
@@ -227,14 +241,15 @@ Nowe pola mają wartości domyślne, więc obecne `config.json` i pliki meczów 
 | `AppConfig` | `replay_hotkey` | `"F3"` |
 | `AppConfig` | `replay_seconds` | `15` |
 | `AppConfig` | `quality`: `"high"`, `"balanced"` lub `"small"` | `"balanced"` |
+| `AppConfig` | `language`: `"pl"` lub `"en"` | `"pl"` |
 | `ClipWindow` | `kind`: `"auto"` lub `"manual"` (F3) | `"auto"` |
 | `ClipWindow` | `file`: nazwa pliku w `powtorki` albo brak | brak |
 | `MatchMetadata` | `recording_mode` | `"full"` |
 | `MatchMetadata` | `deleted`: mecz usunięty, zostały tylko klipy | `false` |
 
 - W trybie „Tylko akcje” `video_path` jest pusty, a czasy okien i zdarzeń nadal liczą się od początku meczu.
-- Nowe komendy: `reveal_match(id)`, `reveal_replay(id, index)`, `save_replay(id, index)`, `list_clips()`, `reveal_clip(id, file)` i `delete_clip(id, file)`. Istniejące zachowują nazwy i parametry.
-- Testy z poprzednich etapów, które sprawdzają nazwy `match_<id>.*`, trzeba dostosować do nowego układu. To jedyny zamierzony wyjątek od zasady niezmieniania działających testów. Testy odczytu starego układu zostają.
+- Nowe komendy: `reveal_match(id)`, `reveal_replay(id, index)`, `save_replay(id, index)`, `list_clips()`, `reveal_clip(id, file)` i `delete_clip(id, file)`. Istniejące zachowują nazwy i parametry, ale błędy wszystkich komend mają postać kodu z parametrami (sekcja 7.2).
+- Testy z poprzednich etapów, które sprawdzają nazwy `match_<id>.*`, trzeba dostosować do nowego układu. To samo dotyczy testów sprawdzających polską treść błędów. To jedyne zamierzone wyjątki od zasady niezmieniania działających testów. Testy odczytu starego układu zostają.
 
 ## 10. Etapy
 
@@ -243,11 +258,12 @@ Każdy etap kończy się testami (`cargo test`, a przy zmianach interfejsu takż
 | Etap | Zakres | Najważniejsze testy |
 | --- | --- | --- |
 | 7 | Nowy układ folderów i migracja | Migracja w folderze tymczasowym: komplet, przerwanie i wznowienie, kolizja nazw, brak JSON, zablokowany plik |
-| 8 | Okno akcji, „Moje klipy” i „Pokaż w folderze” | Grupowanie etykiet, lista klipów, klip po usunięciu meczu, ścieżki ze spacją i polskimi znakami, odrzucenie pliku spoza folderu |
-| 9 | Tryb „Tylko akcje” | Łączenie okien, pełne nagranie zostaje po błędzie, odtwarzanie powtórek |
-| 10 | F3 | Przeliczenie czasu, początek meczu, kilka naciśnięć, zajęty klawisz |
-| 11 | Jakość nagrania i HEVC | Porównanie na bezstratnej próbce z gry, argumenty ffmpeg, odtwarzanie w aplikacji |
-| 12 | Nowy instalator | Instalacja nad obecną wersją i migracja prawdziwego folderu |
+| 8 | Język polski i angielski (przed nowymi ekranami, żeby ich teksty od razu powstały w obu) | Komplet tłumaczeń, liczba mnoga, kody błędów, `config.json` bez pola `language` |
+| 9 | Okno akcji, „Moje klipy” i „Pokaż w folderze” | Grupowanie etykiet, lista klipów, klip po usunięciu meczu, ścieżki ze spacją i polskimi znakami, odrzucenie pliku spoza folderu |
+| 10 | Tryb „Tylko akcje” | Łączenie okien, pełne nagranie zostaje po błędzie, odtwarzanie powtórek |
+| 11 | F3 | Przeliczenie czasu, początek meczu, kilka naciśnięć, zajęty klawisz |
+| 12 | Jakość nagrania i HEVC | Porównanie na bezstratnej próbce z gry, argumenty ffmpeg, odtwarzanie w aplikacji |
+| 13 | Nowy instalator | Instalacja nad obecną wersją i migracja prawdziwego folderu |
 
 Do `TEST.md` dojdą próby w prawdziwym meczu: F3 w pełnym ekranie, wpływ HEVC na FPS i zgodność powtórek z akcją.
 
