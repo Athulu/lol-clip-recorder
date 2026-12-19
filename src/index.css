@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Paleta dark mode ze SPEC.md (sekcja 2). */
+@theme {
+  --color-background: #0f1117;
+  --color-panel: #181b24;
+  --color-edge: #262b38;
+  --color-accent: #3b82f6;
+  --color-kill: #eab308;
+  --color-assist: #3b82f6;
+  --color-death: #ef4444;
+  --color-objective: #a855f7;
+  --color-ultimate: #06b6d4;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-background text-slate-200 antialiased;
+}

@@ -1,0 +1,215 @@
+//! Modele danych wspólne dla backendu i frontendu (odpowiedniki w `src/types.ts`).
+
+use serde::{Deserialize, Serialize};
+
+/// Ustawienia aplikacji. Pola nieobecne w pliku przyjmują wartości domyślne.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub resolution: String,
+    pub fps: u32,
+    pub encoder: String,
+    pub audio_system: bool,
+    pub audio_mic: bool,
+    pub mic_device: String,
+    /// Puste w `Default`; właściwy folder uzupełnia `config::load_or_create`.
+    pub output_dir: String,
+    pub seconds_before: u64,
+    pub seconds_after: u64,
+    pub merge_window: u64,
+    pub track_ultimates: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            resolution: "1920x1080".to_string(),
+            fps: 60,
+            encoder: "h264_nvenc".to_string(),
+            audio_system: true,
+            audio_mic: true,
+            mic_device: "default".to_string(),
+            output_dir: String::new(),
+            seconds_before: 15,
+            seconds_after: 10,
+            merge_window: 10,
+            track_ultimates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EventType {
+    ChampionKill,
+    Assist,
+    Death,
+    DragonKill,
+    ElderKill,
+    BaronKill,
+    TurretKilled,
+    UltimateUsed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GameEvent {
+    pub id: u64,
+    pub time_sec: f64,
+    pub event_type: EventType,
+    #[serde(default)]
+    pub stolen: bool,
+    pub label: String,
+}
+
+/// Ciągłe okno akcji obejmujące jedno lub więcej bliskich zdarzeń.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipWindow {
+    pub start_sec: f64,
+    pub end_sec: f64,
+    pub events: Vec<GameEvent>,
+}
+
+/// Zawartość pliku `match_<id>.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchMetadata {
+    pub id: String,
+    pub video_path: String,
+    pub thumbnail_path: Option<String>,
+    pub champion: String,
+    pub kda: String,
+    pub duration_sec: f64,
+    pub created_at: String,
+    pub events: Vec<GameEvent>,
+    pub clip_windows: Vec<ClipWindow>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::de::DeserializeOwned;
+    use serde_json::json;
+    use std::fmt::Debug;
+
+    fn assert_round_trip<T>(value: &T)
+    where
+        T: Serialize + DeserializeOwned + PartialEq + Debug,
+    {
+        let text = serde_json::to_string(value).unwrap();
+        assert_eq!(&serde_json::from_str::<T>(&text).unwrap(), value);
+    }
+
+    fn baron_steal() -> GameEvent {
+        GameEvent {
+            id: 7,
+            time_sec: 1520.25,
+            event_type: EventType::BaronKill,
+            stolen: true,
+            label: "Steal Barona!".to_string(),
+        }
+    }
+
+    fn window() -> ClipWindow {
+        ClipWindow {
+            start_sec: 1505.25,
+            end_sec: 1530.25,
+            events: vec![baron_steal()],
+        }
+    }
+
+    #[test]
+    fn app_config_round_trip() {
+        assert_round_trip(&AppConfig {
+            resolution: "2560x1440".to_string(),
+            fps: 30,
+            encoder: "h264_amf".to_string(),
+            audio_system: false,
+            audio_mic: false,
+            mic_device: "Mikrofon (USB)".to_string(),
+            output_dir: r"D:\Klipy\Żółć".to_string(),
+            seconds_before: 20,
+            seconds_after: 5,
+            merge_window: 3,
+            track_ultimates: false,
+        });
+    }
+
+    #[test]
+    fn app_config_defaults_match_spec() {
+        assert_eq!(
+            serde_json::to_value(AppConfig::default()).unwrap(),
+            json!({
+                "resolution": "1920x1080",
+                "fps": 60,
+                "encoder": "h264_nvenc",
+                "audio_system": true,
+                "audio_mic": true,
+                "mic_device": "default",
+                "output_dir": "",
+                "seconds_before": 15,
+                "seconds_after": 10,
+                "merge_window": 10,
+                "track_ultimates": true
+            })
+        );
+    }
+
+    #[test]
+    fn game_event_round_trip() {
+        assert_round_trip(&baron_steal());
+    }
+
+    #[test]
+    fn game_event_stolen_defaults_to_false() {
+        let event: GameEvent = serde_json::from_value(json!({
+            "id": 1, "time_sec": 12.5, "event_type": "ChampionKill", "label": "Kill"
+        }))
+        .unwrap();
+        assert!(!event.stolen);
+    }
+
+    #[test]
+    fn event_types_use_names_from_spec() {
+        let cases = [
+            (EventType::ChampionKill, "ChampionKill"),
+            (EventType::Assist, "Assist"),
+            (EventType::Death, "Death"),
+            (EventType::DragonKill, "DragonKill"),
+            (EventType::ElderKill, "ElderKill"),
+            (EventType::BaronKill, "BaronKill"),
+            (EventType::TurretKilled, "TurretKilled"),
+            (EventType::UltimateUsed, "UltimateUsed"),
+        ];
+        for (event_type, name) in cases {
+            assert_eq!(serde_json::to_value(event_type).unwrap(), json!(name));
+            assert_round_trip(&event_type);
+        }
+    }
+
+    #[test]
+    fn unknown_event_type_is_rejected() {
+        assert!(serde_json::from_value::<EventType>(json!("MinionKill")).is_err());
+    }
+
+    #[test]
+    fn clip_window_round_trip() {
+        assert_round_trip(&window());
+    }
+
+    #[test]
+    fn match_metadata_round_trip() {
+        let mut metadata = MatchMetadata {
+            id: "1734600000".to_string(),
+            video_path: r"C:\Videos\LoLClips\match_1734600000.mkv".to_string(),
+            thumbnail_path: Some(r"C:\Videos\LoLClips\match_1734600000.jpg".to_string()),
+            champion: "Ahri".to_string(),
+            kda: "7/2/9".to_string(),
+            duration_sec: 1834.5,
+            created_at: "2026-12-19T12:00:00Z".to_string(),
+            events: vec![baron_steal()],
+            clip_windows: vec![window()],
+        };
+        assert_round_trip(&metadata);
+
+        metadata.thumbnail_path = None;
+        assert_round_trip(&metadata);
+    }
+}
