@@ -103,7 +103,7 @@ pub fn save(path: &Path, config: &AppConfig) -> Result<(), ConfigError> {
     })
 }
 
-fn write_atomically(path: &Path, contents: &str) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, contents: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

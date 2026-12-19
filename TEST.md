@@ -22,9 +22,18 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Mikrofon w wyeksportowanym klipie**
   - **Ryzyko:** klip ma dwie osobne ścieżki, a większość odtwarzaczy i serwisów odtwarza tylko pierwszą, czyli dźwięk systemowy.
   - **Jak sprawdzić:** wyślij klip tam, gdzie zwykle je udostępniasz. Jeśli brakuje głosu, trzeba dodać miksowanie ścieżek przy eksporcie.
-- [ ] **Nagłe zamknięcie aplikacji**
-  - **Ryzyko:** po awarii lub zamknięciu w Menedżerze zadań `ffmpeg.exe` może dalej nagrywać ekran.
-  - **Jak sprawdzić:** zakończ aplikację w Menedżerze zadań podczas nagrywania i zobacz, czy `ffmpeg.exe` zniknął. Jeśli nie, trzeba powiązać oba procesy (Job Object).
+- [ ] **Automatyczne nagranie od początku do końca meczu**
+  - **Ryzyko:** cały cykl sprawdzono tylko z udawanym API gry.
+  - **Jak sprawdzić:** włącz aplikację przed meczem, zagraj i poczekaj kilka sekund po jego zakończeniu. W folderze nagrań powinny pojawić się pliki `match_<id>` z rozszerzeniami `.mkv`, `.json` i `.jpg`.
+- [ ] **Czas akcji w nagraniu**
+  - **Ryzyko:** czas akcji jest przeliczany z czasu gry. W próbie różnica wyniosła 0,02 s, ale pauza w grze własnej zatrzymuje czas gry, a nagranie trwa dalej, więc akcje po pauzie wypadną za wcześnie.
+  - **Jak sprawdzić:** porównaj `time_sec` pierwszego i ostatniego zabójstwa z `match_<id>.json` z nagraniem.
+- [ ] **Zamknięcie okna w trakcie meczu**
+  - **Ryzyko:** podczas prób aplikacja raz nie zakończyła się po zamknięciu poleceniem `taskkill` i nagrywała dalej. W 66 kolejnych próbach to się nie powtórzyło, a przyczyna jest nieznana.
+  - **Jak sprawdzić:** zamknij okno podczas nagrywania. Po kilku sekundach w Menedżerze zadań nie powinno być `lol-clip-recorder.exe` ani `ffmpeg.exe`, a po ponownym uruchomieniu mecz powinien być w historii.
+- [x] **Nagłe zamknięcie aplikacji**
+  - Po zabiciu aplikacji w trakcie nagrywania system zamyka też `ffmpeg.exe` (Job Object). Sprawdza to test `killed_app_takes_ffmpeg_with_it`.
+  - Plik `.mkv` zostaje na dysku, ale bez `.json`, więc nie widać go w historii i trzeba go usunąć ręcznie.
 - [ ] **ffmpeg na innym komputerze**
   - **Ryzyko:** aplikacja używa `ffmpeg` z `PATH` i nie ma go w instalatorze.
   - **Jak sprawdzić:** uruchom aplikację na komputerze bez ffmpeg i zdecyduj, czy dołączyć go do instalatora.

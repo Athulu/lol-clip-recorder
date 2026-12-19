@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::future::Future;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -401,6 +402,12 @@ impl MatchTracker {
         }
     }
 
+    /// Kończy trwający mecz z tym, co dotąd zebrano, np. przy zamykaniu aplikacji.
+    pub fn finish(&mut self) -> Option<MatchSignal> {
+        let active = self.active.take()?;
+        Some(MatchSignal::Ended(active.into_summary()))
+    }
+
     fn keep_or_end(&mut self, active: ActiveMatch, ended: bool) -> Option<MatchSignal> {
         if ended {
             return Some(MatchSignal::Ended(active.into_summary()));
@@ -437,27 +444,74 @@ pub async fn watch_matches(
     watch_url(LIVE_CLIENT_URL, POLL_INTERVAL, track_ultimates, signals).await
 }
 
+/// Jak [`watch_matches`], ale po zakończeniu `shutdown` zgłasza jeszcze koniec
+/// trwającego meczu i wraca.
+pub async fn watch_matches_until(
+    track_ultimates: bool,
+    signals: mpsc::Sender<MatchSignal>,
+    shutdown: impl Future<Output = ()>,
+) -> Result<(), RiotApiError> {
+    watch_url_until(
+        LIVE_CLIENT_URL,
+        POLL_INTERVAL,
+        track_ultimates,
+        signals,
+        shutdown,
+    )
+    .await
+}
+
 async fn watch_url(
     url: &str,
     poll_interval: Duration,
     track_ultimates: bool,
     signals: mpsc::Sender<MatchSignal>,
 ) -> Result<(), RiotApiError> {
+    let never = std::future::pending();
+    watch_url_until(url, poll_interval, track_ultimates, signals, never).await
+}
+
+async fn watch_url_until(
+    url: &str,
+    poll_interval: Duration,
+    track_ultimates: bool,
+    signals: mpsc::Sender<MatchSignal>,
+    shutdown: impl Future<Output = ()>,
+) -> Result<(), RiotApiError> {
     let client = build_local_client()?;
     let mut tracker = MatchTracker::new(track_ultimates);
+    tokio::select! {
+        _ = poll(&client, url, poll_interval, &mut tracker, &signals) => return Ok(()),
+        _ = shutdown => {}
+    }
+    if let Some(signal) = tracker.finish() {
+        // Błąd oznacza brak odbiorcy, więc nie ma już komu zgłosić końca meczu.
+        let _ = signals.send(signal).await;
+    }
+    Ok(())
+}
+
+/// Odpytuje API, dopóki istnieje odbiorca sygnałów.
+async fn poll(
+    client: &reqwest::Client,
+    url: &str,
+    poll_interval: Duration,
+    tracker: &mut MatchTracker,
+    signals: &mpsc::Sender<MatchSignal>,
+) {
     let mut interval = tokio::time::interval(poll_interval);
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
         tokio::select! {
-            _ = signals.closed() => return Ok(()),
+            _ = signals.closed() => return,
             _ = interval.tick() => {}
         }
         // Brak odpowiedzi to normalny stan, gdy gra nie jest uruchomiona.
-        let response = fetch(&client, url).await.ok();
+        let response = fetch(client, url).await.ok();
         if let Some(signal) = tracker.observe(response.as_deref()) {
             if signals.send(signal).await.is_err() {
-                return Ok(());
+                return;
             }
         }
     }
@@ -765,6 +819,44 @@ mod tests {
             };
             assert_eq!(summary.events, [event_at(1, 9.0)]);
             drop(rx);
+            watcher.await.unwrap().unwrap();
+        };
+        tokio::time::timeout(Duration::from_secs(20), scenario)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn shutdown_ends_the_running_match() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let body = game(10.0, None, json!([kill(1, 9.0)]));
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0; 2048];
+            let _ = socket.read(&mut request).await.unwrap();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        });
+
+        let (tx, mut rx) = mpsc::channel(4);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let watcher = tokio::spawn(async move {
+            let shutdown = async { drop(stop_rx.await) };
+            watch_url_until(&url, Duration::from_millis(5), true, tx, shutdown).await
+        });
+
+        let scenario = async {
+            assert!(matches!(rx.recv().await, Some(MatchSignal::Started { .. })));
+            stop_tx.send(()).unwrap();
+            let Some(MatchSignal::Ended(summary)) = rx.recv().await else {
+                panic!("oczekiwano końca meczu");
+            };
+            assert_eq!(summary.events, [event_at(1, 9.0)]);
+            assert_eq!(rx.recv().await, None);
             watcher.await.unwrap().unwrap();
         };
         tokio::time::timeout(Duration::from_secs(20), scenario)

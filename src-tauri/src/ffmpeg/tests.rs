@@ -348,3 +348,69 @@ fn records_real_desktop_with_system_audio() {
     }
     assert!((ends[0] - ends[1]).abs() < 0.5, "{ends:?}");
 }
+
+#[test]
+fn duration_is_read_also_from_interrupted_recording() {
+    let dir = tempdir().unwrap();
+    let complete = dir.path().join("match.mkv");
+    synthetic_match(&complete);
+    assert!((media_duration(&complete).unwrap() - 5.0).abs() < 0.2);
+
+    // Nagranie zabite w trakcie nie ma długości w nagłówku.
+    let interrupted = dir.path().join("przerwane.mkv");
+    let mut args = synthetic_record_args(&interrupted);
+    // Mały obraz testowy długo czekałby w buforach, inaczej niż prawdziwe nagranie.
+    let flush = ["-g", "15", "-flush_packets", "1"].map(OsString::from);
+    args.splice(args.len() - 1..args.len() - 1, flush);
+    let mut recorder = Recorder::spawn(&args, &interrupted, None, None).unwrap();
+    thread::sleep(Duration::from_secs(2));
+    recorder.kill();
+    let length = media_duration(&interrupted).unwrap();
+    assert!((0.5..=4.0).contains(&length), "{length}");
+
+    let invalid = dir.path().join("match.txt");
+    fs::write(&invalid, "to nie jest wideo").unwrap();
+    assert!(media_duration(&invalid).is_err());
+}
+
+const CRASH_OUTPUT: &str = "LOL_CLIP_CRASH_OUTPUT";
+
+/// Udaje aplikację zabitą w trakcie nagrywania; bez zmiennej środowiskowej nic nie robi.
+#[test]
+#[ignore = "proces pomocniczy testu killed_app_takes_ffmpeg_with_it"]
+fn crashing_app() {
+    let Some(output) = std::env::var_os(CRASH_OUTPUT).map(PathBuf::from) else {
+        return;
+    };
+    let _recorder = Recorder::spawn(&synthetic_record_args(&output), &output, None, None).unwrap();
+    fs::write(output.with_extension("ready"), "").unwrap();
+    thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn killed_app_takes_ffmpeg_with_it() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+    let mut app = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "ffmpeg::tests::crashing_app", "--ignored"])
+        .env(CRASH_OUTPUT, &output)
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !output.with_extension("ready").exists() {
+        assert!(Instant::now() < deadline, "nagrywanie nie ruszyło");
+        thread::sleep(WAIT_INTERVAL);
+    }
+    // Windows nie pozwala usunąć pliku, dopóki ffmpeg go zapisuje.
+    assert!(fs::remove_file(&output).is_err());
+
+    app.kill().unwrap();
+    app.wait().unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fs::remove_file(&output).is_err() {
+        assert!(Instant::now() < deadline, "ffmpeg nadal nagrywa");
+        thread::sleep(WAIT_INTERVAL);
+    }
+}

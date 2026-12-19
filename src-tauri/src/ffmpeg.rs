@@ -14,6 +14,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::job;
 use crate::models::AppConfig;
 use crate::system_audio::{self, SystemAudio};
 
@@ -262,6 +263,8 @@ impl Recorder {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(spawn_error)?;
+        // Po nieudanym przypisaniu nagranie nadal działa, tylko awaria aplikacji go nie przerwie.
+        let _ = job::kill_with_this_process(&child);
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -446,6 +449,53 @@ pub fn generate_thumbnail(source: &Path, time_sec: f64, output: &Path) -> Result
             .args(["-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "3"])
             .args(["-update", "1"]);
     })
+}
+
+/// Długość nagrania w sekundach. Plik bez niej w nagłówku (przerwane nagranie) jest
+/// odczytywany do końca, co dla długiego meczu trwa dłużej.
+pub fn media_duration(source: &Path) -> Result<f64, FfmpegError> {
+    // ffmpeg kończy tę komendę błędem, bo nie ma pliku wynikowego, ale wypisuje nagłówek.
+    let header = ffmpeg_command()
+        .arg("-i")
+        .arg(source)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(spawn_error)?;
+    if let Some(seconds) = header_duration(&String::from_utf8_lossy(&header.stderr)) {
+        return Ok(seconds);
+    }
+
+    let scan = ffmpeg_command()
+        .args(["-loglevel", "error", "-nostats"])
+        .args(["-progress", "pipe:1", "-i"])
+        .arg(source)
+        .args(["-map", "0:v:0", "-c", "copy", "-f", "null", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(spawn_error)?;
+    String::from_utf8_lossy(&scan.stdout)
+        .lines()
+        .rev()
+        .find_map(|line| parse_timestamp(line.strip_prefix("out_time=")?))
+        .filter(|seconds| *seconds > 0.0)
+        .ok_or_else(|| FfmpegError::Failed(read_tail(scan.stderr.as_slice())))
+}
+
+/// Wybiera czas z linii `  Duration: 00:31:05.20, start: …`.
+fn header_duration(header: &str) -> Option<f64> {
+    header.lines().find_map(|line| {
+        let (time, _) = line.trim().strip_prefix("Duration: ")?.split_once(',')?;
+        parse_timestamp(time)
+    })
+}
+
+/// Zamienia `HH:MM:SS.ułamek` na sekundy; `N/A` daje `None`.
+fn parse_timestamp(text: &str) -> Option<f64> {
+    let (hours, rest) = text.trim().split_once(':')?;
+    let (minutes, seconds) = rest.split_once(':')?;
+    let (hours, minutes): (f64, f64) = (hours.parse().ok()?, minutes.parse().ok()?);
+    let seconds: f64 = seconds.parse().ok()?;
+    Some(hours * 3600.0 + minutes * 60.0 + seconds)
 }
 
 fn run_to_file(
