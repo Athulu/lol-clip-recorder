@@ -68,8 +68,8 @@ pub struct ClipWindow {
     pub events: Vec<GameEvent>,
 }
 
-/// Zawartość pliku `match_<id>.json`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Zawartość pliku `dane\mecz.json`, a w starym układzie `match_<id>.json`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MatchMetadata {
     pub id: String,
     pub video_path: String,
@@ -80,6 +80,9 @@ pub struct MatchMetadata {
     pub created_at: String,
     pub events: Vec<GameEvent>,
     pub clip_windows: Vec<ClipWindow>,
+    /// Mecz usunięty z historii; dane zostały dla ręcznie wyciętych klipów.
+    #[serde(default)]
+    pub deleted: bool,
 }
 
 #[cfg(test)]
@@ -206,6 +209,7 @@ mod tests {
             created_at: "2026-12-19T12:00:00Z".to_string(),
             events: vec![baron_steal()],
             clip_windows: vec![window()],
+            deleted: false,
         };
         assert_round_trip(&metadata);
 

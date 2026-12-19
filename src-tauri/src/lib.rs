@@ -3,11 +3,13 @@ pub mod config;
 pub mod ffmpeg;
 mod job;
 pub mod library;
+pub mod migration;
 pub mod models;
 pub mod riot_api;
 pub mod session;
 mod system_audio;
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
 
@@ -92,9 +94,14 @@ pub fn run() -> tauri::Result<()> {
                 app.path().video_dir()?.join("LoLClips"),
             );
             // Uszkodzona konfiguracja nie blokuje startu: błąd pokaże `get_config`.
-            let allowed = store
-                .load()
-                .and_then(|config| commands::allow_recordings(handle, &config.output_dir));
+            let allowed = store.load().and_then(|config| {
+                // Przed wykrywaniem meczów, aby nie ruszyć pliku, który jest właśnie nagrywany.
+                let report = migration::migrate(Path::new(&config.output_dir));
+                for (file, reason) in &report.failed {
+                    eprintln!("Nie przeniesiono {file}: {reason}");
+                }
+                commands::allow_recordings(handle, &config.output_dir)
+            });
             if let Err(message) = allowed {
                 eprintln!("{message}");
             }

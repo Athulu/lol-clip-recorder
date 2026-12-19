@@ -60,10 +60,9 @@ impl ConfigStore {
 }
 
 /// Pozwala frontendowi odtwarzać pliki z folderu nagrań przez `convertFileSrc`.
-/// Podfoldery, w tym klipy, pozostają niedostępne.
 pub fn allow_recordings(app: &AppHandle, output_dir: &str) -> Result<(), String> {
     app.asset_protocol_scope()
-        .allow_directory(output_dir, false)
+        .allow_directory(output_dir, true)
         .map_err(|e| format!("Nie można udostępnić folderu {output_dir}: {e}"))
 }
 

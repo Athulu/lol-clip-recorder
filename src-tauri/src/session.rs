@@ -94,12 +94,13 @@ pub fn run<R: Recording>(
     let mut active = None;
     while let Some(signal) = signals.blocking_recv() {
         match signal {
-            MatchSignal::Started { game_time, .. } => {
-                match begin(game_time, &load_config, &start_recorder) {
-                    Ok(recording) => active = Some(recording),
-                    Err(err) => notify(SessionEvent::Failed(err)),
-                }
-            }
+            MatchSignal::Started {
+                champion,
+                game_time,
+            } => match begin(&champion, game_time, &load_config, &start_recorder) {
+                Ok(recording) => active = Some(recording),
+                Err(err) => notify(SessionEvent::Failed(err)),
+            },
             MatchSignal::Ended(summary) => {
                 // Brak nagrania oznacza, że nie udało się go rozpocząć, co już zgłoszono.
                 if let Some(recording) = active.take() {
@@ -111,6 +112,7 @@ pub fn run<R: Recording>(
 }
 
 fn begin<R: Recording>(
+    champion: &str,
     game_time: f64,
     load_config: impl Fn() -> Result<AppConfig, String>,
     start_recorder: impl Fn(&AppConfig, &Path) -> Result<R, FfmpegError>,
@@ -118,14 +120,11 @@ fn begin<R: Recording>(
     let signalled = Instant::now();
     let config = load_config().map_err(SessionError::Config)?;
     let (id, created_at) = library::current_timestamp();
-    let files = MatchFiles::new(Path::new(&config.output_dir), &id)?;
-
-    let existed = files.video.exists();
+    let files = MatchFiles::create(Path::new(&config.output_dir), &created_at, champion)?;
     let recorder = start_recorder(&config, &files.video).inspect_err(|_| {
         // Nieudany start mógł zostawić pusty plik.
-        if !existed {
-            let _ = fs::remove_file(&files.video);
-        }
+        let _ = fs::remove_file(&files.video);
+        files.remove_empty_folders();
     })?;
     Ok(ActiveRecording {
         recorder,
@@ -180,6 +179,7 @@ fn finish<R: Recording>(
                 created_at,
                 events,
                 clip_windows,
+                ..MatchMetadata::default()
             };
             save(&files, metadata).map_err(SessionError::from)
         });
