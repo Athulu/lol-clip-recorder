@@ -43,3 +43,16 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Wybór mikrofonu w ustawieniach**
   - **Ryzyko:** nagrania z mikrofonem wybranym z listy nie sprawdzono.
   - **Jak sprawdzić:** wybierz mikrofon z listy zamiast domyślnego, zapisz ustawienia, nagraj mecz i posłuchaj ścieżki 2.
+- [ ] **Odtwarzacz na nagraniu prawdziwego meczu**
+  - **Ryzyko:** przewijanie, uchwyty i eksport sprawdzono w aplikacji na syntetycznym nagraniu 720p o długości 10 minut. Prawdziwy mecz jest dłuższy i ma większy plik.
+  - **Jak sprawdzić:**
+    - Przeciągaj uchwyty i klikaj oś czasu. Obraz powinien nadążać bez wyraźnych przycięć.
+    - Kliknij okno akcji na liście. Obraz powinien przejść do jego początku, a uchwyty stanąć na jego granicach.
+    - Spróbuj przeciągnąć `Start` za `Koniec` i poza oś. Uchwyt powinien się zatrzymać.
+    - Wyeksportuj klip i obejrzyj plik `.mp4` z podfolderu `clips`. Powinien mieć obraz i dźwięk.
+- [ ] **Początek wyciętego klipu**
+  - **Ryzyko:** eksport bez ponownego kodowania tnie na klatkach kluczowych, które są co sekundę. W części odtwarzaczy klip może zacząć się do sekundy wcześniej, niż pokazuje uchwyt.
+  - **Jak sprawdzić:** porównaj pierwszą klatkę klipu z klatką widoczną w aplikacji po ustawieniu uchwytu `Start`.
+- [ ] **Głos z mikrofonu w odtwarzaczu aplikacji**
+  - **Ryzyko:** odtwarzacz odtwarza jedną ścieżkę, czyli zwykle dźwięk systemowy. Mikrofon jest w nagraniu i w klipie, ale w aplikacji go nie słychać.
+  - **Jak sprawdzić:** odtwórz w aplikacji mecz nagrany z mikrofonem i zdecyduj, czy taki podgląd wystarcza.

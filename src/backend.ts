@@ -9,6 +9,9 @@ export const saveConfig = (config: AppConfig) => invoke<void>("save_config", { c
 export const listAudioDevices = () => invoke<string[]>("list_audio_devices");
 export const listMatches = () => invoke<MatchMetadata[]>("list_matches");
 export const deleteMatch = (id: string) => invoke<void>("delete_match", { id });
+/** Zwraca ścieżkę zapisanego klipu. */
+export const exportClip = (id: string, startSec: number, endSec: number) =>
+  invoke<string>("export_clip", { id, startSec, endSec });
 
 export const fileUrl = (path: string) => convertFileSrc(path);
 

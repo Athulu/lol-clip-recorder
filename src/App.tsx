@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { onRecordingError } from "./backend";
 import type { MatchMetadata } from "./types";
 import HistoryView from "./views/HistoryView";
 import PlayerView from "./views/PlayerView";
 import SettingsView from "./views/SettingsView";
+import Toast, { type ToastMessage } from "./views/Toast";
 
 type View = { name: "history" | "settings" } | { name: "player"; match: MatchMetadata };
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "history" });
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
 
   useEffect(() => onRecordingError(setRecordingError), []);
 
@@ -50,9 +53,14 @@ export default function App() {
         )}
         {view.name === "settings" && <SettingsView />}
         {view.name === "player" && (
-          <PlayerView match={view.match} onBack={() => setView({ name: "history" })} />
+          <PlayerView
+            match={view.match}
+            onBack={() => setView({ name: "history" })}
+            onToast={setToast}
+          />
         )}
       </main>
+      <Toast toast={toast} onClose={closeToast} />
     </div>
   );
 }

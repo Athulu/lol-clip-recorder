@@ -3,6 +3,16 @@ import { test } from "node:test";
 import { buildIndex, iconUrl } from "../src/championIcons.ts";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../src/format.ts";
 import { DEFAULT_CONFIG, isValidConfig, withCurrent } from "../src/settings.ts";
+import {
+  dragEdge,
+  eventColor,
+  initialRange,
+  isValidRange,
+  placeEdge,
+  timeAt,
+  toPercent,
+  windowRange,
+} from "../src/timeline.ts";
 
 test("czas trwania", () => {
   assert.equal(formatDuration(0), "00:00");
@@ -57,4 +67,77 @@ test("ustawienia z błędnymi sekundami nie przechodzą", () => {
 test("bieżąca wartość spoza listy pozostaje do wyboru", () => {
   assert.deepEqual(withCurrent([30, 60], 60), [30, 60]);
   assert.deepEqual(withCurrent([30, 60], 144), [30, 60, 144]);
+});
+
+const actionWindow = (start_sec: number, end_sec: number) => ({ start_sec, end_sec, events: [] });
+
+test("okno akcji ustawia uchwyty dokładnie na swoich granicach", () => {
+  assert.deepEqual(windowRange(actionWindow(85.25, 110.5), 600), { start: 85.25, end: 110.5 });
+  assert.deepEqual(windowRange(actionWindow(590, 615), 600), { start: 590, end: 600 });
+});
+
+test("początkowe zaznaczenie", () => {
+  const windows = [actionWindow(10, 35), actionWindow(100, 125)];
+  assert.deepEqual(initialRange(windows, 600), { start: 10, end: 35 });
+  assert.deepEqual(initialRange([], 600), { start: 0, end: 30 });
+  assert.deepEqual(initialRange([], 12), { start: 0, end: 12 });
+});
+
+test("przeciągany uchwyt nie mija drugiego ani końców nagrania", () => {
+  const range = { start: 20, end: 40 };
+  assert.deepEqual(dragEdge(range, "start", 25.5, 600), { start: 25.5, end: 40 });
+  assert.deepEqual(dragEdge(range, "start", 90, 600), { start: 39, end: 40 });
+  assert.deepEqual(dragEdge(range, "start", -5, 600), { start: 0, end: 40 });
+  assert.deepEqual(dragEdge(range, "end", 3, 600), { start: 20, end: 21 });
+  assert.deepEqual(dragEdge(range, "end", 900, 600), { start: 20, end: 600 });
+});
+
+test("krawędź ustawiona za drugą przesuwa całe zaznaczenie", () => {
+  const range = { start: 20, end: 40 };
+  assert.deepEqual(placeEdge(range, "start", 30, 600), { start: 30, end: 40 });
+  assert.deepEqual(placeEdge(range, "start", 100, 600), { start: 100, end: 120 });
+  assert.deepEqual(placeEdge(range, "start", 590, 600), { start: 590, end: 600 });
+  assert.deepEqual(placeEdge(range, "start", 600, 600), { start: 599, end: 600 });
+  assert.deepEqual(placeEdge({ start: 100, end: 120 }, "end", 50, 600), { start: 30, end: 50 });
+  assert.deepEqual(placeEdge({ start: 100, end: 120 }, "end", 0, 600), { start: 0, end: 1 });
+});
+
+test("zaznaczenie jest zawsze poprawne, także w bardzo krótkim nagraniu", () => {
+  for (const duration of [0.4, 1, 5, 600]) {
+    for (const time of [-10, 0, 0.2, 0.9, 3, 599.5, 1000]) {
+      const start = windowRange(actionWindow(time, time + 5), duration);
+      const ranges = [start, initialRange([], duration)];
+      for (const edge of ["start", "end"] as const) {
+        ranges.push(dragEdge(start, edge, time, duration), placeEdge(start, edge, time, duration));
+      }
+      for (const range of ranges) {
+        assert.ok(isValidRange(range, duration), JSON.stringify({ range, duration, time }));
+      }
+    }
+  }
+  // Nagranie bez długości blokuje eksport.
+  assert.ok(!isValidRange(initialRange([], 0), 0));
+});
+
+test("położenie na osi czasu", () => {
+  assert.equal(toPercent(150, 600), 25);
+  assert.equal(toPercent(700, 600), 100);
+  assert.equal(toPercent(5, 0), 0);
+  const axis = { left: 100, width: 800 };
+  assert.equal(timeAt(300, axis, 600), 150);
+  assert.equal(timeAt(50, axis, 600), 0);
+  assert.equal(timeAt(2000, axis, 600), 600);
+});
+
+test("kolory markerów zgodne ze SPEC", () => {
+  const color = (event_type: Parameters<typeof eventColor>[0]["event_type"], stolen = false) =>
+    eventColor({ event_type, stolen });
+  assert.equal(color("ChampionKill"), "bg-kill");
+  assert.equal(color("Assist"), "bg-assist");
+  assert.equal(color("Death"), "bg-death");
+  assert.equal(color("UltimateUsed"), "bg-ultimate");
+  for (const type of ["DragonKill", "ElderKill", "BaronKill", "TurretKilled"] as const) {
+    assert.equal(color(type), "bg-objective");
+    assert.equal(color(type, true), "bg-kill");
+  }
 });
