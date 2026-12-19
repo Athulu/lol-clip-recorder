@@ -1,0 +1,26 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { AppConfig, MatchMetadata } from "./types";
+
+// Komendy z src-tauri/src/commands.rs. Odrzucają obietnicę gotowym komunikatem po polsku.
+
+export const getConfig = () => invoke<AppConfig>("get_config");
+export const saveConfig = (config: AppConfig) => invoke<void>("save_config", { config });
+export const listAudioDevices = () => invoke<string[]>("list_audio_devices");
+export const listMatches = () => invoke<MatchMetadata[]>("list_matches");
+export const deleteMatch = (id: string) => invoke<void>("delete_match", { id });
+
+export const fileUrl = (path: string) => convertFileSrc(path);
+
+/** Nasłuchuje zdarzenia z backendu i zwraca funkcję kończącą nasłuch. */
+function subscribe<T>(name: string, handler: (payload: T) => void): () => void {
+  const unlisten = listen<T>(name, (event) => handler(event.payload));
+  unlisten.catch((error) => console.error(error));
+  return () => {
+    unlisten.then((stop) => stop()).catch(() => {});
+  };
+}
+
+export const onMatchSaved = (handler: () => void) => subscribe<null>("match-saved", handler);
+export const onRecordingError = (handler: (message: string) => void) =>
+  subscribe<string>("recording-error", handler);

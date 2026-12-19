@@ -6,7 +6,7 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Ryzyko:** SPEC zakłada odczyt cooldownu `activePlayer.abilities.R`, ale oficjalna próbka danych Riotu nie zawiera takiego pola. Bez niego aplikacja pomija ulta, a pozostałe akcje działają niezależnie.
   - **Jak sprawdzić:** w trakcie meczu (może być Practice Tool), po odblokowaniu i użyciu ulta, otwórz `https://127.0.0.1:2999/liveclientdata/allgamedata` w przeglądarce, zaakceptuj ostrzeżenie o certyfikacie i poszukaj `cooldown` w `activePlayer` → `abilities` → `R`.
   - **Jeśli pole jest:** porównaj jego nazwę z `cooldown` w `src-tauri/src/riot_api.rs` i sprawdź, czy użycie ulta trafia na listę zdarzeń.
-  - **Jeśli pola nie ma:** zdecyduj, czy usunąć przełącznik `track_ultimates`. Najlepiej ustalić to przed Etapem 5.
+  - **Jeśli pola nie ma:** zdecyduj, czy usunąć przełącznik „Śledź użycie ulta” z ustawień.
 
 - [ ] **Nagranie prawdziwego meczu**
   - **Ryzyko:** nagrywany jest cały główny monitor, a klatki przechodzą przez RAM, aby działało to także w laptopach z dwoma GPU. Testy nie mierzą wpływu na FPS ani obrazu z gry na pełnym ekranie.
@@ -37,3 +37,9 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **ffmpeg na innym komputerze**
   - **Ryzyko:** aplikacja używa `ffmpeg` z `PATH` i nie ma go w instalatorze.
   - **Jak sprawdzić:** uruchom aplikację na komputerze bez ffmpeg i zdecyduj, czy dołączyć go do instalatora.
+- [ ] **Historia po prawdziwym meczu**
+  - **Ryzyko:** ikony i kafelki sprawdzono na przykładowych meczach, z nazwami postaci po polsku i angielsku. Przy innym języku gry zamiast ikony może pojawić się pierwsza litera nazwy.
+  - **Jak sprawdzić:** po meczu zostaw otwartą Historię. Mecz powinien pojawić się sam, z właściwą ikoną, KDA, datą i liczbą okien akcji.
+- [ ] **Wybór mikrofonu w ustawieniach**
+  - **Ryzyko:** nagrania z mikrofonem wybranym z listy nie sprawdzono.
+  - **Jak sprawdzić:** wybierz mikrofon z listy zamiast domyślnego, zapisz ustawienia, nagraj mecz i posłuchaj ścieżki 2.
