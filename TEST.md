@@ -35,8 +35,8 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - Po zabiciu aplikacji w trakcie nagrywania system zamyka też `ffmpeg.exe` (Job Object). Sprawdza to test `killed_app_takes_ffmpeg_with_it`.
   - Plik `.mkv` zostaje na dysku, ale bez `.json`, więc nie widać go w historii i trzeba go usunąć ręcznie.
 - [ ] **ffmpeg na innym komputerze**
-  - **Ryzyko:** aplikacja używa `ffmpeg` z `PATH` i nie ma go w instalatorze.
-  - **Jak sprawdzić:** uruchom aplikację na komputerze bez ffmpeg i zdecyduj, czy dołączyć go do instalatora.
+  - **Ryzyko:** `npm run installer` dołącza ffmpeg do aplikacji. Wersję release sprawdzono na tym komputerze bez ffmpeg w `PATH` (lista mikrofonów i eksport klipu), ale nie na innym komputerze.
+  - **Jak sprawdzić:** zainstaluj aplikację na komputerze bez ffmpeg, nagraj mecz i wyeksportuj klip. Enkoder w ustawieniach musi pasować do karty graficznej.
 - [ ] **Historia po prawdziwym meczu**
   - **Ryzyko:** ikony i kafelki sprawdzono na przykładowych meczach, z nazwami postaci po polsku i angielsku. Przy innym języku gry zamiast ikony może pojawić się pierwsza litera nazwy.
   - **Jak sprawdzić:** po meczu zostaw otwartą Historię. Mecz powinien pojawić się sam, z właściwą ikoną, KDA, datą i liczbą okien akcji.

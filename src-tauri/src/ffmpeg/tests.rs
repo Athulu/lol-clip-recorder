@@ -28,6 +28,18 @@ fn run(program: &str, args: &[&str], path: &Path) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+#[test]
+fn prefers_ffmpeg_installed_with_app() {
+    let dir = tempdir().unwrap();
+    assert_eq!(ffmpeg_program(None), Path::new("ffmpeg"));
+    assert_eq!(ffmpeg_program(Some(dir.path())), Path::new("ffmpeg"));
+
+    let bundled = dir.path().join("ffmpeg").join("ffmpeg.exe");
+    fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+    fs::write(&bundled, "").unwrap();
+    assert_eq!(ffmpeg_program(Some(dir.path())), bundled);
+}
+
 /// Nagranie 5 s z obrazem i dwiema ścieżkami dźwięku.
 fn synthetic_match(path: &Path) {
     #[rustfmt::skip]

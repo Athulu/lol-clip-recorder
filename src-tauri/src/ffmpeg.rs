@@ -32,7 +32,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug)]
 pub enum FfmpegError {
-    /// Nie ma programu `ffmpeg` w `PATH`.
+    /// Nie ma programu `ffmpeg` obok aplikacji ani w `PATH`.
     NotInstalled,
     Io(io::Error),
     InvalidConfig(String),
@@ -82,8 +82,17 @@ fn spawn_error(err: io::Error) -> FfmpegError {
     }
 }
 
+/// ffmpeg z podfolderu `ffmpeg` w folderze aplikacji (dodaje go instalator), a bez niego z `PATH`.
+fn ffmpeg_program(app_dir: Option<&Path>) -> PathBuf {
+    app_dir
+        .map(|dir| dir.join("ffmpeg").join("ffmpeg.exe"))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"))
+}
+
 fn ffmpeg_command() -> Command {
-    let mut command = Command::new("ffmpeg");
+    let app = std::env::current_exe().ok();
+    let mut command = Command::new(ffmpeg_program(app.as_deref().and_then(Path::parent)));
     command.arg("-hide_banner").creation_flags(CREATE_NO_WINDOW);
     command
 }

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.ts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "installer": "node scripts/prepare-ffmpeg.mjs && tauri build --config src-tauri/tauri.installer.conf.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
