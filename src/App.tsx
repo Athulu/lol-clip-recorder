@@ -2,16 +2,22 @@ import { useCallback, useEffect, useState } from "react";
 import { getConfig, onRecordingError, takeStartupNotices } from "./backend";
 import { errorText } from "./format";
 import { setLanguage, t } from "./i18n";
-import type { ErrorInfo, Language, MatchMetadata } from "./types";
-import HistoryView from "./views/HistoryView";
+import type { ClipInfo, ErrorInfo, Language, MatchMetadata } from "./types";
+import ClipView from "./views/ClipView";
+import HistoryView, { type HistoryTab } from "./views/HistoryView";
 import PlayerView from "./views/PlayerView";
 import SettingsView from "./views/SettingsView";
 import Toast, { type ToastMessage } from "./views/Toast";
 
-type View = { name: "history" | "settings" } | { name: "player"; match: MatchMetadata };
+type View =
+  | { name: "history" | "settings" }
+  | { name: "player"; match: MatchMetadata }
+  /** `match` to widok, do którego wraca klip otwarty z meczu. */
+  | { name: "clip"; clip: ClipInfo; match?: MatchMetadata };
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "history" });
+  const [historyTab, setHistoryTab] = useState<HistoryTab>("matches");
   const [language, showLanguage] = useState<Language | null>(null);
   const [recordingError, setRecordingError] = useState<ErrorInfo | null>(null);
   const [notices, setNotices] = useState<ErrorInfo[]>([]);
@@ -76,13 +82,29 @@ export default function App() {
       ))}
       <main className="flex-1 p-6">
         {view.name === "history" && (
-          <HistoryView onOpen={(match) => setView({ name: "player", match })} />
+          <HistoryView
+            tab={historyTab}
+            onTab={setHistoryTab}
+            onOpen={(match) => setView({ name: "player", match })}
+            onOpenClip={(clip) => setView({ name: "clip", clip })}
+            onToast={setToast}
+          />
         )}
         {view.name === "settings" && <SettingsView onLanguage={changeLanguage} />}
         {view.name === "player" && (
           <PlayerView
             match={view.match}
             onBack={() => setView({ name: "history" })}
+            onOpenClip={(clip) => setView({ name: "clip", clip, match: view.match })}
+            onToast={setToast}
+          />
+        )}
+        {view.name === "clip" && (
+          <ClipView
+            clip={view.clip}
+            onBack={() =>
+              setView(view.match ? { name: "player", match: view.match } : { name: "history" })
+            }
             onToast={setToast}
           />
         )}

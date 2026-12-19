@@ -72,12 +72,58 @@ pub struct GameEvent {
     pub label: String,
 }
 
+/// Co zostaje na dysku po meczu.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordingMode {
+    #[default]
+    Full,
+    /// Tylko powtórki wycięte z okien akcji, bez pełnego nagrania.
+    Actions,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowKind {
+    #[default]
+    Auto,
+    /// Powtórka zapisana klawiszem w trakcie meczu.
+    Manual,
+}
+
 /// Ciągłe okno akcji obejmujące jedno lub więcej bliskich zdarzeń.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+///
+/// Czasy liczą się od początku nagrania meczu, także w trybie „Tylko akcje”. Plik powtórki
+/// zaczyna się na pełnej sekundzie, czyli `start_sec` zaokrąglonym w dół.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClipWindow {
     pub start_sec: f64,
     pub end_sec: f64,
     pub events: Vec<GameEvent>,
+    #[serde(default)]
+    pub kind: WindowKind,
+    /// Nazwa pliku w folderze `powtorki`.
+    #[serde(default)]
+    pub file: Option<String>,
+    /// Pełna ścieżka istniejącego pliku, wyliczana przy odczycie i niezapisywana.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// Klip wycięty ręcznie albo powtórka zapisana klawiszem.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ClipInfo {
+    /// Mecz, z którego pochodzi klip.
+    pub id: String,
+    pub file: String,
+    pub path: String,
+    pub thumbnail_path: Option<String>,
+    pub champion: String,
+    pub created_at: String,
+    pub hotkey: bool,
+    /// Fragment meczu; brak, gdy nazwa pliku została zmieniona ręcznie.
+    pub start_sec: Option<f64>,
+    pub end_sec: Option<f64>,
 }
 
 /// Zawartość pliku `dane\mecz.json`, a w starym układzie `match_<id>.json`.
@@ -95,6 +141,8 @@ pub struct MatchMetadata {
     /// Mecz usunięty z historii; dane zostały dla ręcznie wyciętych klipów.
     #[serde(default)]
     pub deleted: bool,
+    #[serde(default)]
+    pub recording_mode: RecordingMode,
 }
 
 #[cfg(test)]
@@ -127,6 +175,9 @@ mod tests {
             start_sec: 1505.25,
             end_sec: 1530.25,
             events: vec![baron_steal()],
+            kind: WindowKind::Manual,
+            file: Some("F3 25m30s.mp4".to_string()),
+            path: None,
         }
     }
 
@@ -224,6 +275,7 @@ mod tests {
             events: vec![baron_steal()],
             clip_windows: vec![window()],
             deleted: false,
+            recording_mode: RecordingMode::Actions,
         };
         assert_round_trip(&metadata);
 

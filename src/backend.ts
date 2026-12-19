@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { AppConfig, ErrorInfo, MatchMetadata } from "./types";
+import type { AppConfig, ClipInfo, ErrorInfo, MatchMetadata } from "./types";
 
 // Komendy z src-tauri/src/commands.rs. Odrzucają obietnicę błędem `ErrorInfo`.
 
@@ -14,6 +14,18 @@ export const deleteMatch = (id: string) => invoke<void>("delete_match", { id });
 /** Zwraca ścieżkę zapisanego klipu. */
 export const exportClip = (id: string, startSec: number, endSec: number) =>
   invoke<string>("export_clip", { id, startSec, endSec });
+
+/** Zapisuje okno akcji jako plik i zwraca aktualne dane meczu. */
+export const saveReplay = (id: string, index: number) =>
+  invoke<MatchMetadata>("save_replay", { id, index });
+export const listClips = () => invoke<ClipInfo[]>("list_clips");
+export const deleteClip = (id: string, file: string) => invoke<void>("delete_clip", { id, file });
+
+// Otwierają Eksplorator z zaznaczonym plikiem.
+export const revealMatch = (id: string) => invoke<void>("reveal_match", { id });
+export const revealReplay = (id: string, index: number) =>
+  invoke<void>("reveal_replay", { id, index });
+export const revealClip = (id: string, file: string) => invoke<void>("reveal_clip", { id, file });
 
 export const fileUrl = (path: string) => convertFileSrc(path);
 

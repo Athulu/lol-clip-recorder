@@ -1,6 +1,8 @@
 //! Komendy wywoływane z frontendu. Błędy są kodami, które tłumaczy interfejs.
 
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager, State};
@@ -9,7 +11,7 @@ use crate::config;
 use crate::error::ErrorInfo;
 use crate::ffmpeg;
 use crate::library;
-use crate::models::{AppConfig, MatchMetadata};
+use crate::models::{AppConfig, ClipInfo, MatchMetadata};
 
 /// Dostęp do `config.json`. Plik jest czytany za każdym razem, więc uszkodzony
 /// zgłasza błąd w interfejsie, zamiast blokować start aplikacji.
@@ -122,6 +124,87 @@ pub fn export_clip(
         .map_err(ErrorInfo::from)
 }
 
+/// Zapisuje okno akcji jako plik i zwraca aktualne dane meczu.
+#[tauri::command(async)]
+pub fn save_replay(
+    store: State<'_, ConfigStore>,
+    id: String,
+    index: usize,
+) -> Result<MatchMetadata, ErrorInfo> {
+    library::save_replay(&store.output_dir()?, &id, index).map_err(ErrorInfo::from)
+}
+
+#[tauri::command(async)]
+pub fn list_clips(store: State<'_, ConfigStore>) -> Result<Vec<ClipInfo>, ErrorInfo> {
+    library::list_clips(&store.output_dir()?).map_err(ErrorInfo::from)
+}
+
+#[tauri::command(async)]
+pub fn delete_clip(
+    store: State<'_, ConfigStore>,
+    id: String,
+    file: String,
+) -> Result<(), ErrorInfo> {
+    library::delete_clip(&store.output_dir()?, &id, &file).map_err(ErrorInfo::from)
+}
+
+#[tauri::command(async)]
+pub fn reveal_match(store: State<'_, ConfigStore>, id: String) -> Result<(), ErrorInfo> {
+    let root = store.output_dir()?;
+    reveal(&root, &library::match_file(&root, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn reveal_replay(
+    store: State<'_, ConfigStore>,
+    id: String,
+    index: usize,
+) -> Result<(), ErrorInfo> {
+    let root = store.output_dir()?;
+    reveal(&root, &library::replay_file(&root, &id, index)?)
+}
+
+#[tauri::command(async)]
+pub fn reveal_clip(
+    store: State<'_, ConfigStore>,
+    id: String,
+    file: String,
+) -> Result<(), ErrorInfo> {
+    let root = store.output_dir()?;
+    reveal(&root, &library::clip_file(&root, &id, &file)?)
+}
+
+/// Otwiera Eksplorator z zaznaczonym plikiem.
+fn reveal(root: &Path, path: &Path) -> Result<(), ErrorInfo> {
+    let argument = explorer_argument(root, path)?;
+    // Eksplorator zwraca błędny kod wyjścia także po udanym otwarciu, więc nie jest sprawdzany.
+    Command::new("explorer.exe")
+        .raw_arg(argument)
+        .spawn()
+        .map(drop)
+        .map_err(|e| folder_error("explorer.exe", e))
+}
+
+/// Cudzysłów obejmuje samą ścieżkę: `/select,"C:\a, b.mp4"`. Zwykłe cytowanie argumentów
+/// objęłoby całość, a wtedy Eksplorator otwiera folder domyślny.
+fn explorer_argument(root: &Path, path: &Path) -> Result<String, ErrorInfo> {
+    let full = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| folder_error(&library::path_text(path), e))
+    };
+    let (root, path) = (full(root)?, full(path)?);
+    if !path.starts_with(&root) {
+        return Err(ErrorInfo::new("file_not_found").with("file", path.display()));
+    }
+    let text = library::path_text(&path);
+    // Eksplorator nie obsługuje ścieżek w postaci `\\\\?\`.
+    let text = match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.trim_start_matches(r"\\?\").to_string(),
+    };
+    Ok(format!("/select,\"{text}\""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,6 +249,27 @@ mod tests {
             assert!(store.save(config).is_err());
         }
         assert_eq!(store.load().unwrap(), good);
+    }
+
+    #[test]
+    fn explorer_gets_quoted_path_inside_recordings_only() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("Żółte nagrania, 2026");
+        fs::create_dir(&root).unwrap();
+        let file = root.join("01 00m31s Smierc, Asysta.mp4");
+        fs::write(&file, "").unwrap();
+        fs::write(dir.path().join("inny.mp4"), "").unwrap();
+
+        let argument = explorer_argument(&root, &file).unwrap();
+        assert!(argument.starts_with("/select,\""), "{argument}");
+        assert!(!argument.contains(r"\\?\"), "{argument}");
+        assert!(
+            argument.ends_with("\\Żółte nagrania, 2026\\01 00m31s Smierc, Asysta.mp4\""),
+            "{argument}"
+        );
+        for outside in ["../inny.mp4", "brak.mp4"] {
+            assert!(explorer_argument(&root, &root.join(outside)).is_err());
+        }
     }
 
     #[test]

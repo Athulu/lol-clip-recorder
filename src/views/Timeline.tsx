@@ -18,6 +18,8 @@ interface TimelineProps {
   currentTime: number;
   events: GameEvent[];
   windows: ClipWindow[];
+  /** Chwile naciśnięcia klawisza powtórki. */
+  marks: number[];
   range: ClipRange;
   onSeek: (time: number) => void;
   onEdge: (edge: RangeEdge, time: number) => void;
@@ -28,6 +30,7 @@ export default function Timeline({
   currentTime,
   events,
   windows,
+  marks,
   range,
   onSeek,
   onEdge,
@@ -104,10 +107,10 @@ export default function Timeline({
         className="relative h-12 cursor-pointer touch-none rounded border border-edge bg-panel select-none"
         {...dragging(onSeek)}
       >
-        {windows.map((window) => (
+        {windows.map((window, index) => (
           <div
-            key={window.start_sec}
-            className="absolute inset-y-0 bg-accent/30"
+            key={index}
+            className={`absolute inset-y-0 ${window.kind === "manual" ? "bg-manual/30" : "bg-accent/30"}`}
             style={span(window.start_sec, window.end_sec)}
           />
         ))}
@@ -121,6 +124,14 @@ export default function Timeline({
             title={`${formatDuration(event.time_sec)} ${eventLabel(event)}`}
             className={`absolute inset-y-2 w-1 -translate-x-1/2 rounded-full ${eventColor(event)}`}
             style={{ left: percent(event.time_sec) }}
+          />
+        ))}
+        {marks.map((time, index) => (
+          <span
+            key={index}
+            title={`${formatDuration(time)} ${t("event.manual")}`}
+            className="absolute inset-y-2 w-1 -translate-x-1/2 rounded-full bg-manual"
+            style={{ left: percent(time) }}
           />
         ))}
         <Slider

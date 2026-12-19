@@ -287,6 +287,7 @@ pub fn merge_events(
                 start_sec: (event.time_sec - before_s as f64).max(0.0),
                 end_sec,
                 events: vec![event],
+                ..ClipWindow::default()
             }),
         }
     }

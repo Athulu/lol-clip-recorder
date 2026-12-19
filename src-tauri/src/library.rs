@@ -12,7 +12,9 @@ use windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTimeEx;
 
 use crate::config::write_atomically;
 use crate::ffmpeg::{self, FfmpegError};
-use crate::models::MatchMetadata;
+use crate::models::{
+    ClipInfo, ClipWindow, EventType, GameEvent, MatchMetadata, RecordingMode, WindowKind,
+};
 
 /// Podfolder na klipy w starym układzie folderu nagrań.
 pub(crate) const LEGACY_CLIPS_DIR: &str = "clips";
@@ -25,6 +27,9 @@ pub enum LibraryError {
     /// Identyfikator zawiera znaki, które mogłyby wskazać plik spoza folderu nagrań.
     InvalidId(String),
     MatchNotFound(String),
+    FileNotFound(String),
+    /// Wycięta powtórka ma inną długość, niż powinna.
+    IncompleteReplay(String),
     Io {
         path: PathBuf,
         source: io::Error,
@@ -38,6 +43,8 @@ impl fmt::Display for LibraryError {
         match self {
             Self::InvalidId(id) => write!(f, "Niepoprawny identyfikator meczu: \"{id}\""),
             Self::MatchNotFound(id) => write!(f, "Nie znaleziono nagrania meczu {id}"),
+            Self::FileNotFound(file) => write!(f, "Nie ma pliku {file}"),
+            Self::IncompleteReplay(file) => write!(f, "Powtórka {file} jest niepełna"),
             Self::Io { path, source } => {
                 write!(f, "Błąd dostępu do {}: {source}", path.display())
             }
@@ -55,7 +62,10 @@ impl std::error::Error for LibraryError {
             Self::Io { source, .. } => Some(source),
             Self::Serialize(source) => Some(source),
             Self::Ffmpeg(source) => Some(source),
-            Self::InvalidId(_) | Self::MatchNotFound(_) => None,
+            Self::InvalidId(_)
+            | Self::MatchNotFound(_)
+            | Self::FileNotFound(_)
+            | Self::IncompleteReplay(_) => None,
         }
     }
 }
@@ -128,6 +138,14 @@ impl MatchFiles {
             }
         }
         unreachable!("lista nazw folderu jest nieskończona")
+    }
+
+    /// Miniaturka klipu lub powtórki o podanej nazwie.
+    fn clip_thumbnail(&self, file: &str) -> PathBuf {
+        self.data_dir()
+            .join(CLIPS_DIR)
+            .join(file)
+            .with_extension("jpg")
     }
 
     pub(crate) fn data_dir(&self) -> PathBuf {
@@ -236,14 +254,18 @@ fn to_local(utc: SYSTEMTIME) -> SYSTEMTIME {
     }
 }
 
-/// Mecze z folderu, od najnowszego. Pomija dane bez nagrania oraz uszkodzone.
+/// Mecze z folderu, od najnowszego. Pomija dane uszkodzone oraz bez nagrania, chyba że
+/// zostały z niego same powtórki.
 ///
 /// Ścieżki wynikają z położenia plików, a nie z treści `.json`, więc lista działa także
 /// po przeniesieniu folderu lub zmianie jego nazwy.
 pub fn list_matches(dir: &Path) -> Result<Vec<MatchMetadata>, LibraryError> {
     let mut matches: Vec<MatchMetadata> = scan(dir)?
         .into_iter()
-        .filter(|(files, metadata)| !metadata.deleted && files.video.is_file())
+        .filter(|(files, metadata)| {
+            let actions = metadata.recording_mode == RecordingMode::Actions;
+            !metadata.deleted && (actions || files.video.is_file())
+        })
         .map(|(_, metadata)| metadata)
         .collect();
     matches.sort_by(|a, b| (&b.created_at, &b.id).cmp(&(&a.created_at, &a.id)));
@@ -282,7 +304,16 @@ fn read_match(files: MatchFiles, id: Option<&str>) -> Option<(MatchFiles, MatchM
         metadata.id = id.to_string();
     }
     check_id(&metadata.id).ok()?;
-    metadata.video_path = path_text(&files.video);
+    metadata.video_path = match metadata.recording_mode {
+        RecordingMode::Full => path_text(&files.video),
+        RecordingMode::Actions => String::new(),
+    };
+    for window in &mut metadata.clip_windows {
+        let path = window.file.as_ref().map(|file| files.replays.join(file));
+        window.path = path
+            .filter(|path| path.is_file())
+            .map(|path| path_text(&path));
+    }
     metadata.thumbnail_path = files
         .thumbnail
         .is_file()
@@ -294,11 +325,13 @@ pub(crate) fn read_metadata(path: &Path) -> Option<MatchMetadata> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-/// Mecz w nowym układzie o podanym `id`.
-fn find(root: &Path, id: &str) -> Result<Option<(MatchFiles, MatchMetadata)>, LibraryError> {
+/// Mecz o podanym `id`, w nowym lub starym układzie.
+fn find(root: &Path, id: &str) -> Result<(MatchFiles, MatchMetadata), LibraryError> {
     check_id(id)?;
     let mut matches = scan(root)?.into_iter();
-    Ok(matches.find(|(files, metadata)| !files.is_legacy() && metadata.id == id))
+    matches
+        .find(|(_, metadata)| metadata.id == id)
+        .ok_or_else(|| LibraryError::MatchNotFound(id.to_string()))
 }
 
 pub fn path_text(path: &Path) -> String {
@@ -306,14 +339,22 @@ pub fn path_text(path: &Path) -> String {
 }
 
 pub fn save_metadata(path: &Path, metadata: &MatchMetadata) -> Result<(), LibraryError> {
-    let json = serde_json::to_string_pretty(metadata).map_err(LibraryError::Serialize)?;
+    let mut metadata = metadata.clone();
+    for window in &mut metadata.clip_windows {
+        window.path = None;
+    }
+    let json = serde_json::to_string_pretty(&metadata).map_err(LibraryError::Serialize)?;
     write_atomically(path, &json).map_err(io_error(path))
 }
 
 /// Trwale usuwa nagranie, powtórki, metadane i miniaturkę. Ręcznie wycięte klipy zostają,
 /// a z nimi dane meczu, aby klip nadal pokazywał postać i datę.
 pub fn delete_match(dir: &Path, id: &str) -> Result<(), LibraryError> {
-    if let Some((files, mut metadata)) = find(dir, id)? {
+    check_id(id)?;
+    let found = scan(dir)?
+        .into_iter()
+        .find(|(files, metadata)| !files.is_legacy() && metadata.id == id);
+    if let Some((files, mut metadata)) = found {
         // Nagranie jest pierwsze: gdy blokuje je inny program, mecz zostaje cały na liście.
         remove_if_exists(&files.video)?;
         match fs::remove_dir_all(&files.replays) {
@@ -364,13 +405,25 @@ pub fn export_clip(
     start_sec: f64,
     end_sec: f64,
 ) -> Result<PathBuf, LibraryError> {
-    let files = match find(dir, id)? {
-        Some((files, _)) => files,
-        None => MatchFiles::new(dir, id)?,
+    let (files, metadata) = find(dir, id)?;
+    // W trybie „Tylko akcje” źródłem jest powtórka, która zawiera cały fragment.
+    let (source, offset) = match metadata.recording_mode {
+        RecordingMode::Full if files.video.is_file() => (files.video.clone(), 0.0),
+        RecordingMode::Full => return Err(LibraryError::MatchNotFound(id.to_string())),
+        RecordingMode::Actions => metadata
+            .clip_windows
+            .iter()
+            .filter(|window| {
+                window.start_sec.floor() <= start_sec && end_sec <= window.end_sec.ceil()
+            })
+            .find_map(|window| {
+                Some((
+                    PathBuf::from(window.path.as_ref()?),
+                    window.start_sec.floor(),
+                ))
+            })
+            .ok_or(LibraryError::Ffmpeg(FfmpegError::EmptyResult))?,
     };
-    if !files.video.is_file() {
-        return Err(LibraryError::MatchNotFound(id.to_string()));
-    }
     fs::create_dir_all(&files.clips).map_err(io_error(&files.clips))?;
 
     let name = format!(
@@ -380,12 +433,258 @@ pub fn export_clip(
         clock_label(end_sec)
     );
     let output = unused_path(&files.clips, &name);
-    ffmpeg::export_clip(&files.video, start_sec, end_sec, &output).map_err(|err| {
+    ffmpeg::export_clip(&source, start_sec - offset, end_sec - offset, &output).map_err(|err| {
         // Przerwany eksport mógł zostawić niepełny plik.
         let _ = fs::remove_file(&output);
         LibraryError::Ffmpeg(err)
     })?;
     Ok(output)
+}
+
+/// Największa różnica między długością powtórki a oknem akcji.
+const REPLAY_TOLERANCE_SEC: f64 = 1.5;
+
+/// Wycina okna z pełnego nagrania do folderu `powtorki` i uzupełnia ich `file`.
+/// Okna, które mają już plik, są pomijane. Po błędzie usuwa pliki z tego wywołania.
+pub fn cut_replays(files: &MatchFiles, windows: &mut [ClipWindow]) -> Result<(), LibraryError> {
+    let mut created: Vec<PathBuf> = Vec::new();
+    let mut number = 0;
+    for window in windows.iter_mut() {
+        if window.kind == WindowKind::Auto {
+            number += 1;
+        }
+        if window.path.is_some() {
+            continue;
+        }
+        match cut_replay(files, window, number) {
+            Ok(path) => {
+                window.file = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string);
+                window.path = Some(path_text(&path));
+                created.push(path);
+            }
+            Err(err) => {
+                for path in created {
+                    let _ = fs::remove_file(path);
+                }
+                let _ = fs::remove_dir(&files.replays);
+                return Err(err);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cut_replay(
+    files: &MatchFiles,
+    window: &ClipWindow,
+    number: usize,
+) -> Result<PathBuf, LibraryError> {
+    fs::create_dir_all(&files.replays).map_err(io_error(&files.replays))?;
+    let output = unused_path(&files.replays, &replay_name(window, number));
+    // Nagranie ma klatkę kluczową w każdej pełnej sekundzie, więc plik zaczyna się dokładnie
+    // tam i można przeliczać czas powtórki na czas meczu.
+    let start = window.start_sec.floor();
+    let cut = ffmpeg::export_clip(&files.video, start, window.end_sec, &output)
+        .and_then(|()| ffmpeg::media_duration(&output))
+        .map_err(LibraryError::Ffmpeg)
+        .and_then(|length| {
+            if (length - (window.end_sec - start)).abs() <= REPLAY_TOLERANCE_SEC {
+                Ok(())
+            } else {
+                Err(LibraryError::IncompleteReplay(path_text(&output)))
+            }
+        });
+    match cut {
+        Ok(()) => Ok(output),
+        Err(err) => {
+            let _ = fs::remove_file(&output);
+            Err(err)
+        }
+    }
+}
+
+/// Nazwa bez polskich znaków, np. `02 01m03s Smierc, Asysta` albo `F3 12m40s`.
+fn replay_name(window: &ClipWindow, number: usize) -> String {
+    if window.kind == WindowKind::Manual {
+        return format!("F3 {}", clock_label(window.end_sec));
+    }
+    let mut labels: Vec<&str> = Vec::new();
+    for label in window.events.iter().map(file_label) {
+        if !labels.contains(&label) {
+            labels.push(label);
+        }
+    }
+    let name = format!(
+        "{number:02} {} {}",
+        clock_label(window.start_sec),
+        labels.join(", ")
+    );
+    name.trim_end().to_string()
+}
+
+fn file_label(event: &GameEvent) -> &'static str {
+    match (event.event_type, event.stolen) {
+        (EventType::ChampionKill, _) => "Kill",
+        (EventType::Assist, _) => "Asysta",
+        (EventType::Death, _) => "Smierc",
+        (EventType::DragonKill, true) => "Steal Smoka",
+        (EventType::DragonKill, false) => "Smok",
+        (EventType::ElderKill, true) => "Steal Eldera",
+        (EventType::ElderKill, false) => "Elder",
+        (EventType::BaronKill, true) => "Steal Barona",
+        (EventType::BaronKill, false) => "Baron",
+        (EventType::TurretKilled, _) => "Wieza",
+        (EventType::UltimateUsed, _) => "Ult",
+    }
+}
+
+/// Zapisuje okno akcji jako plik, jeśli jeszcze go nie ma, i zwraca aktualne dane meczu.
+pub fn save_replay(root: &Path, id: &str, index: usize) -> Result<MatchMetadata, LibraryError> {
+    let (files, mut metadata) = find(root, id)?;
+    let missing = || LibraryError::FileNotFound(format!("{id} / {}", index + 1));
+    let window = metadata.clip_windows.get(index).ok_or_else(missing)?;
+    if window.path.is_some() {
+        return Ok(metadata);
+    }
+    if !files.video.is_file() {
+        return Err(missing());
+    }
+    let autos = metadata.clip_windows[..=index].iter();
+    let number = autos.filter(|w| w.kind == WindowKind::Auto).count();
+    let path = cut_replay(&files, window, number)?;
+    let window = &mut metadata.clip_windows[index];
+    window.file = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string);
+    window.path = Some(path_text(&path));
+    save_metadata(&files.metadata, &metadata)?;
+    Ok(metadata)
+}
+
+/// Pełne nagranie, a bez niego pierwsza powtórka.
+pub fn match_file(root: &Path, id: &str) -> Result<PathBuf, LibraryError> {
+    let (files, metadata) = find(root, id)?;
+    if files.video.is_file() {
+        return Ok(files.video);
+    }
+    let mut replays = metadata.clip_windows.into_iter().filter_map(|w| w.path);
+    let replay = replays.next().map(PathBuf::from);
+    replay.ok_or_else(|| LibraryError::FileNotFound(path_text(&files.video)))
+}
+
+pub fn replay_file(root: &Path, id: &str, index: usize) -> Result<PathBuf, LibraryError> {
+    let (_, metadata) = find(root, id)?;
+    let window = metadata.clip_windows.into_iter().nth(index);
+    let path = window.and_then(|w| w.path).map(PathBuf::from);
+    path.ok_or_else(|| LibraryError::FileNotFound(format!("{id} / {}", index + 1)))
+}
+
+/// Ręcznie wycięte klipy i powtórki z klawisza ze wszystkich meczów, od najnowszego.
+/// Brakujące miniaturki powstają przy okazji.
+pub fn list_clips(root: &Path) -> Result<Vec<ClipInfo>, LibraryError> {
+    let mut clips = Vec::new();
+    for (files, metadata) in scan(root)? {
+        let info = |path: PathBuf, hotkey, range: Option<(f64, f64)>| {
+            let file = path.file_name()?.to_str()?.to_string();
+            let thumbnail = files.clip_thumbnail(&file);
+            let middle = range.map_or(0.0, |(start, end)| (end - start) / 2.0);
+            let has_thumbnail = thumbnail.is_file()
+                || fs::create_dir_all(thumbnail.with_file_name("")).is_ok()
+                    && ffmpeg::generate_thumbnail(&path, middle, &thumbnail).is_ok();
+            Some(ClipInfo {
+                id: metadata.id.clone(),
+                file,
+                path: path_text(&path),
+                thumbnail_path: has_thumbnail.then(|| path_text(&thumbnail)),
+                champion: metadata.champion.clone(),
+                created_at: metadata.created_at.clone(),
+                hotkey,
+                start_sec: range.map(|(start, _)| start),
+                end_sec: range.map(|(_, end)| end),
+            })
+        };
+        for entry in fs::read_dir(&files.clips).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let Some(name) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix(&files.clip_prefix))
+            else {
+                continue;
+            };
+            if let Some(stem) = name.strip_suffix(".mp4") {
+                clips.extend(info(entry.path(), false, clip_range(stem)));
+            }
+        }
+        for window in &metadata.clip_windows {
+            if let (WindowKind::Manual, Some(path)) = (window.kind, &window.path) {
+                let range = (window.start_sec.floor(), window.end_sec);
+                clips.extend(info(PathBuf::from(path), true, Some(range)));
+            }
+        }
+    }
+    let order = |clip: &ClipInfo| (clip.created_at.clone(), clip.start_sec.unwrap_or(-1.0));
+    clips.sort_by(|a, b| {
+        let ((date_a, start_a), (date_b, start_b)) = (order(a), order(b));
+        date_b.cmp(&date_a).then(start_b.total_cmp(&start_a))
+    });
+    Ok(clips)
+}
+
+/// Fragment meczu z nazwy nadanej przez [`export_clip`], np. `00m31s-01m17s_2`.
+fn clip_range(stem: &str) -> Option<(f64, f64)> {
+    let clock = |text: &str| -> Option<f64> {
+        let (minutes, seconds) = text.strip_suffix('s')?.split_once('m')?;
+        let (minutes, seconds): (u32, u32) = (minutes.parse().ok()?, seconds.parse().ok()?);
+        Some(f64::from(minutes) * 60.0 + f64::from(seconds))
+    };
+    let (start, end) = stem.split('_').next()?.split_once('-')?;
+    Some((clock(start)?, clock(end)?)).filter(|(start, end)| start <= end)
+}
+
+/// Plik klipu lub powtórki z klawisza. Nazwa nie może wskazywać innego folderu.
+pub fn clip_file(root: &Path, id: &str, file: &str) -> Result<PathBuf, LibraryError> {
+    let (files, metadata) = find(root, id)?;
+    find_clip(&files, &metadata, file)
+}
+
+fn find_clip(
+    files: &MatchFiles,
+    metadata: &MatchMetadata,
+    file: &str,
+) -> Result<PathBuf, LibraryError> {
+    let plain = !file.contains(['/', '\\', ':']) && file != "..";
+    let clip = files.clips.join(file);
+    if plain && clip.is_file() {
+        return Ok(clip);
+    }
+    let mut windows = metadata.clip_windows.iter();
+    windows
+        .find(|w| w.kind == WindowKind::Manual && w.file.as_deref() == Some(file))
+        .and_then(|w| w.path.as_ref().map(PathBuf::from))
+        .ok_or_else(|| LibraryError::FileNotFound(file.to_string()))
+}
+
+/// Trwale usuwa klip lub powtórkę z klawisza. Po usuniętym meczu bez klipów nic nie zostaje.
+pub fn delete_clip(root: &Path, id: &str, file: &str) -> Result<(), LibraryError> {
+    let (files, mut metadata) = find(root, id)?;
+    let path = find_clip(&files, &metadata, file)?;
+    remove_if_exists(&path)?;
+    let _ = fs::remove_file(files.clip_thumbnail(file));
+    if path.starts_with(&files.replays) {
+        let is_deleted = |w: &ClipWindow| w.file.as_deref() == Some(file);
+        metadata.clip_windows.retain(|window| !is_deleted(window));
+        save_metadata(&files.metadata, &metadata)?;
+    }
+    if metadata.deleted && !has_files(&files.clips) {
+        let data = files.data_dir();
+        fs::remove_dir_all(&data).map_err(io_error(&data))?;
+        files.remove_empty_folders();
+    }
+    Ok(())
 }
 
 /// Czas w postaci nadającej się do nazwy pliku, np. `12m05s`.
@@ -667,5 +966,181 @@ mod tests {
         assert!(!files.video.exists());
         assert!(files.clips.join("klip.mp4").exists());
         assert!(read_metadata(&files.metadata).unwrap().deleted);
+    }
+
+    fn window(start_sec: f64, end_sec: f64, kind: WindowKind) -> ClipWindow {
+        ClipWindow {
+            start_sec,
+            end_sec,
+            kind,
+            ..ClipWindow::default()
+        }
+    }
+
+    fn event(event_type: EventType, stolen: bool) -> GameEvent {
+        GameEvent {
+            id: 1,
+            time_sec: 1.0,
+            event_type,
+            stolen,
+            label: String::new(),
+        }
+    }
+
+    /// 10 s obrazu z klatką kluczową co sekundę, jak w prawdziwym nagraniu.
+    fn record(path: &Path) {
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .args(["testsrc=size=320x240:rate=10:duration=10", "-g", "10"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    fn set_windows(files: &MatchFiles, windows: Vec<ClipWindow>, mode: RecordingMode) {
+        let mut metadata = read_metadata(&files.metadata).unwrap();
+        metadata.clip_windows = windows;
+        metadata.recording_mode = mode;
+        save_metadata(&files.metadata, &metadata).unwrap();
+    }
+
+    #[test]
+    fn replay_names_list_each_action_once() {
+        let mut auto = window(63.0, 90.0, WindowKind::Auto);
+        auto.events = vec![
+            event(EventType::Death, false),
+            event(EventType::Assist, false),
+            event(EventType::Assist, false),
+            event(EventType::BaronKill, true),
+        ];
+        assert_eq!(
+            replay_name(&auto, 2),
+            "02 01m03s Smierc, Asysta, Steal Barona"
+        );
+        let manual = window(745.0, 760.0, WindowKind::Manual);
+        assert_eq!(replay_name(&manual, 2), "F3 12m40s");
+    }
+
+    #[test]
+    fn replay_is_saved_once_and_can_be_found() {
+        let dir = tempdir().unwrap();
+        let files = add_folder(dir.path(), "1", "Vi");
+        record(&files.video);
+        let windows = vec![
+            window(0.0, 2.0, WindowKind::Auto),
+            window(3.4, 6.0, WindowKind::Auto),
+        ];
+        set_windows(&files, windows, RecordingMode::Full);
+        assert!(replay_file(dir.path(), "1", 1).is_err());
+
+        let saved = save_replay(dir.path(), "1", 1).unwrap();
+        assert_eq!(saved, save_replay(dir.path(), "1", 1).unwrap());
+
+        let path = replay_file(dir.path(), "1", 1).unwrap();
+        assert_eq!(path, files.replays.join("02 00m03s.mp4"));
+        assert_eq!(fs::read_dir(&files.replays).unwrap().count(), 1);
+        let length = ffmpeg::media_duration(&path).unwrap();
+        assert!((length - 3.0).abs() < 0.6, "{length}");
+        assert_eq!(match_file(dir.path(), "1").unwrap(), files.video);
+        assert!(save_replay(dir.path(), "1", 2).is_err());
+        // Ścieżka zależy od położenia folderu, więc nie trafia do pliku.
+        let on_disk = read_metadata(&files.metadata).unwrap();
+        assert_eq!(on_disk.clip_windows[1].path, None);
+
+        fs::remove_file(&path).unwrap();
+        assert!(replay_file(dir.path(), "1", 1).is_err());
+    }
+
+    #[test]
+    fn failed_cut_leaves_no_replays() {
+        let dir = tempdir().unwrap();
+        let files = add_folder(dir.path(), "1", "Vi");
+        record(&files.video);
+        // Drugie okno leży poza nagraniem.
+        let mut windows = [
+            window(0.0, 2.0, WindowKind::Auto),
+            window(50.0, 60.0, WindowKind::Auto),
+        ];
+        assert!(cut_replays(&files, &mut windows).is_err());
+        assert!(!files.replays.exists());
+        assert!(files.video.exists());
+    }
+
+    #[test]
+    fn clip_is_exported_from_replay_without_full_recording() {
+        let dir = tempdir().unwrap();
+        let files = add_folder(dir.path(), "1", "Vi");
+        record(&files.video);
+        let mut windows = vec![window(2.0, 8.0, WindowKind::Auto)];
+        cut_replays(&files, &mut windows).unwrap();
+        set_windows(&files, windows, RecordingMode::Actions);
+        fs::remove_file(&files.video).unwrap();
+
+        let listed = list_matches(dir.path()).unwrap();
+        assert_eq!(listed[0].video_path, "");
+        assert_eq!(
+            Some(path_text(&match_file(dir.path(), "1").unwrap())),
+            listed[0].clip_windows[0].path
+        );
+        let clip = export_clip(dir.path(), "1", 4.0, 7.0).unwrap();
+        assert!(clip.ends_with("00m04s-00m07s.mp4"));
+        let length = ffmpeg::media_duration(&clip).unwrap();
+        assert!((length - 3.0).abs() < 0.6, "{length}");
+        assert!(export_clip(dir.path(), "1", 0.0, 3.0).is_err());
+    }
+
+    #[test]
+    fn clips_are_listed_with_thumbnails_and_deleted() {
+        let dir = tempdir().unwrap();
+        let files = add_folder(dir.path(), "1", "Vi");
+        record(&files.video);
+        let mut windows = vec![window(1.0, 4.0, WindowKind::Manual)];
+        cut_replays(&files, &mut windows).unwrap();
+        set_windows(&files, windows, RecordingMode::Full);
+        export_clip(dir.path(), "1", 5.0, 7.0).unwrap();
+        export_clip(dir.path(), "1", 5.0, 7.0).unwrap();
+        let renamed = files.clips.join("mój najlepszy.mp4");
+        fs::rename(files.clips.join("00m05s-00m07s_2.mp4"), renamed).unwrap();
+
+        let clips = list_clips(dir.path()).unwrap();
+        let summary: Vec<_> = clips
+            .iter()
+            .map(|c| (c.file.as_str(), c.hotkey, c.start_sec, c.end_sec))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("00m05s-00m07s.mp4", false, Some(5.0), Some(7.0)),
+                ("F3 00m04s.mp4", true, Some(1.0), Some(4.0)),
+                ("mój najlepszy.mp4", false, None, None),
+            ]
+        );
+        assert!(clips.iter().all(|c| c.thumbnail_path.is_some()));
+        assert!(clip_file(dir.path(), "1", "F3 00m04s.mp4").is_ok());
+        for outside in [r"..\mecz.mkv", "../mecz.mkv", "..", "", "brak.mp4"] {
+            assert!(clip_file(dir.path(), "1", outside).is_err(), "{outside}");
+        }
+
+        delete_clip(dir.path(), "1", "F3 00m04s.mp4").unwrap();
+        assert!(read_metadata(&files.metadata)
+            .unwrap()
+            .clip_windows
+            .is_empty());
+        delete_match(dir.path(), "1").unwrap();
+        assert_eq!(list_clips(dir.path()).unwrap().len(), 2);
+        delete_clip(dir.path(), "1", "00m05s-00m07s.mp4").unwrap();
+        delete_clip(dir.path(), "1", "mój najlepszy.mp4").unwrap();
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn clip_range_comes_from_generated_names_only() {
+        assert_eq!(clip_range("00m31s-01m17s"), Some((31.0, 77.0)));
+        assert_eq!(clip_range("100m00s-100m05s_3"), Some((6000.0, 6005.0)));
+        for other in ["penta", "01m00s-00m10s", "a-b", "00m31s", ""] {
+            assert_eq!(clip_range(other), None);
+        }
     }
 }

@@ -6,6 +6,7 @@ const VISIBLE_MS = 6000;
 export interface ToastMessage {
   kind: "ok" | "error";
   text: string;
+  action?: { label: string; run: () => void };
 }
 
 interface ToastProps {
@@ -28,6 +29,11 @@ export default function Toast({ toast, onClose }: ToastProps) {
           className={`flex items-center gap-4 rounded-lg border bg-panel px-4 py-3 text-sm shadow-lg ${toast.kind === "ok" ? "border-accent" : "border-death"}`}
         >
           <span className="min-w-0 break-words">{toast.text}</span>
+          {toast.action && (
+            <button type="button" className="button shrink-0" onClick={toast.action.run}>
+              {toast.action.label}
+            </button>
+          )}
           <button type="button" className="button shrink-0" onClick={onClose}>
             {t("close")}
           </button>

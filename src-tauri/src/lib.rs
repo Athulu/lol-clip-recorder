@@ -105,6 +105,12 @@ pub fn run() -> tauri::Result<()> {
             commands::list_matches,
             commands::delete_match,
             commands::export_clip,
+            commands::save_replay,
+            commands::list_clips,
+            commands::delete_clip,
+            commands::reveal_match,
+            commands::reveal_replay,
+            commands::reveal_clip,
         ])
         .setup(|app| {
             let handle = app.handle();

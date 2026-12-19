@@ -11,18 +11,41 @@
   --color-death: #ef4444;
   --color-objective: #a855f7;
   --color-ultimate: #06b6d4;
+  --color-manual: #22c55e;
+  --color-scroll: #3b4357;
 }
 
 :root {
   color-scheme: dark;
 }
 
+/* Cienki pasek bez strzałek i tła, ten sam w całej aplikacji. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--color-edge);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scroll);
+}
+
 body {
   @apply bg-background text-slate-200 antialiased;
 }
 
-/* Oś czasu aplikacji zastępuje wbudowaną, która wraca dopiero na pełnym ekranie. */
-video:not(:fullscreen)::-webkit-media-controls-timeline {
+/* Oś czasu aplikacji zastępuje wbudowaną, która wraca dopiero na pełnym ekranie.
+   Klipy nie mają osi aplikacji, więc zachowują wbudowaną. */
+video:not(:fullscreen, .native-timeline)::-webkit-media-controls-timeline {
   display: none;
 }
 

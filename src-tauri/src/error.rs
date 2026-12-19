@@ -87,6 +87,10 @@ impl From<LibraryError> for ErrorInfo {
         match err {
             LibraryError::InvalidId(id) => Self::new("invalid_id").with("id", id),
             LibraryError::MatchNotFound(id) => Self::new("match_not_found").with("id", id),
+            LibraryError::FileNotFound(file) => Self::new("file_not_found").with("file", file),
+            LibraryError::IncompleteReplay(file) => {
+                Self::new("incomplete_replay").with("file", file)
+            }
             LibraryError::Io { path, source } => Self::new("file_access")
                 .with("path", path.display())
                 .with("detail", source),

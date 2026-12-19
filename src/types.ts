@@ -45,10 +45,32 @@ export interface ClipWindow {
   start_sec: number;
   end_sec: number;
   events: GameEvent[];
+  /** `manual` to powtórka zapisana klawiszem. */
+  kind: "auto" | "manual";
+  file: string | null;
+  /** Pełna ścieżka pliku powtórki, jeśli istnieje. */
+  path?: string;
+}
+
+export type RecordingMode = "full" | "actions";
+
+/** Klip wycięty ręcznie albo powtórka zapisana klawiszem. */
+export interface ClipInfo {
+  id: string;
+  file: string;
+  path: string;
+  thumbnail_path: string | null;
+  champion: string;
+  created_at: string;
+  hotkey: boolean;
+  /** Fragment meczu; brak, gdy nazwa pliku została zmieniona ręcznie. */
+  start_sec: number | null;
+  end_sec: number | null;
 }
 
 export interface MatchMetadata {
   id: string;
+  /** Puste, gdy z meczu zostały same powtórki. */
   video_path: string;
   thumbnail_path: string | null;
   champion: string;
@@ -57,4 +79,5 @@ export interface MatchMetadata {
   created_at: string;
   events: GameEvent[];
   clip_windows: ClipWindow[];
+  recording_mode: RecordingMode;
 }

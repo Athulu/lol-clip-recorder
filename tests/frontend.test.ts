@@ -8,13 +8,16 @@ import { DEFAULT_CONFIG, isValidConfig, withCurrent } from "../src/settings.ts";
 import {
   dragEdge,
   eventColor,
+  groupEvents,
   initialRange,
   isValidRange,
   placeEdge,
+  replaySource,
   timeAt,
   toPercent,
   windowRange,
 } from "../src/timeline.ts";
+import type { ClipWindow, GameEvent, MatchMetadata } from "../src/types.ts";
 
 test("czas trwania", () => {
   assert.equal(formatDuration(0), "00:00");
@@ -105,7 +108,21 @@ test("bieżąca wartość spoza listy pozostaje do wyboru", () => {
   assert.deepEqual(withCurrent([30, 60], 144), [30, 60, 144]);
 });
 
-const actionWindow = (start_sec: number, end_sec: number) => ({ start_sec, end_sec, events: [] });
+const actionWindow = (start_sec: number, end_sec: number): ClipWindow => ({
+  start_sec,
+  end_sec,
+  events: [],
+  kind: "auto",
+  file: null,
+});
+
+const gameEvent = (event_type: GameEvent["event_type"], time_sec: number, stolen = false) => ({
+  id: time_sec,
+  time_sec,
+  event_type,
+  stolen,
+  label: "",
+});
 
 test("okno akcji ustawia uchwyty dokładnie na swoich granicach", () => {
   assert.deepEqual(windowRange(actionWindow(85.25, 110.5), 600), { start: 85.25, end: 110.5 });
@@ -163,6 +180,55 @@ test("położenie na osi czasu", () => {
   assert.equal(timeAt(300, axis, 600), 150);
   assert.equal(timeAt(50, axis, 600), 0);
   assert.equal(timeAt(2000, axis, 600), 600);
+});
+
+test("te same zdarzenia są łączone, a kradzież pozostaje osobno", () => {
+  const groups = groupEvents([
+    gameEvent("Death", 1),
+    gameEvent("Assist", 2),
+    gameEvent("Assist", 3),
+    gameEvent("DragonKill", 4),
+    gameEvent("DragonKill", 5, true),
+    gameEvent("Assist", 6),
+  ]);
+  assert.deepEqual(
+    groups.map(({ event, times }) => [event.event_type, event.stolen, times]),
+    [
+      ["Death", false, [1]],
+      ["Assist", false, [2, 3, 6]],
+      ["DragonKill", false, [4]],
+      ["DragonKill", true, [5]],
+    ],
+  );
+});
+
+test("powtórka liczy czas od początku swojego pliku", () => {
+  const match: MatchMetadata = {
+    id: "1",
+    video_path: "mecz.mkv",
+    thumbnail_path: null,
+    champion: "Vi",
+    kda: "1/0/0",
+    duration_sec: 600,
+    created_at: "",
+    events: [gameEvent("Assist", 20), gameEvent("Death", 105.5)],
+    clip_windows: [
+      actionWindow(5, 30),
+      { ...actionWindow(95.5, 110.5), kind: "manual", path: "F3.mp4" },
+    ],
+    recording_mode: "full",
+  };
+  const full = replaySource(match, 1);
+  assert.deepEqual([full.path, full.duration, full.offset], ["mecz.mkv", 600, 0]);
+  assert.deepEqual(full.marks, [110.5]);
+
+  const actions: MatchMetadata = { ...match, recording_mode: "actions", video_path: "" };
+  const replay = replaySource(actions, 1);
+  assert.deepEqual([replay.path, replay.duration, replay.offset], ["F3.mp4", 15.5, 95]);
+  assert.deepEqual(replay.events.map((event) => event.time_sec), [10.5]);
+  assert.deepEqual(replay.marks, [15.5]);
+  assert.equal(replaySource(actions, 0).path, null);
+  assert.equal(replaySource({ ...actions, clip_windows: [] }, 0).path, null);
 });
 
 test("kolory markerów zgodne ze SPEC", () => {
