@@ -24,10 +24,10 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Jak sprawdzić:** wyślij klip tam, gdzie zwykle je udostępniasz. Jeśli brakuje głosu, trzeba dodać miksowanie ścieżek przy eksporcie.
 - [ ] **Automatyczne nagranie od początku do końca meczu**
   - **Ryzyko:** cały cykl sprawdzono tylko z udawanym API gry.
-  - **Jak sprawdzić:** włącz aplikację przed meczem, zagraj i poczekaj kilka sekund po jego zakończeniu. W folderze nagrań powinny pojawić się pliki `match_<id>` z rozszerzeniami `.mkv`, `.json` i `.jpg`.
+  - **Jak sprawdzić:** włącz aplikację przed meczem, zagraj i poczekaj kilka sekund po jego zakończeniu. W folderze nagrań powinien pojawić się folder `<dzień>\<godzina> <postać>` z plikiem `mecz.mkv` i podfolderem `dane`.
 - [ ] **Czas akcji w nagraniu**
   - **Ryzyko:** czas akcji jest przeliczany z czasu gry. W próbie różnica wyniosła 0,02 s, ale pauza w grze własnej zatrzymuje czas gry, a nagranie trwa dalej, więc akcje po pauzie wypadną za wcześnie.
-  - **Jak sprawdzić:** porównaj `time_sec` pierwszego i ostatniego zabójstwa z `match_<id>.json` z nagraniem.
+  - **Jak sprawdzić:** porównaj `time_sec` pierwszego i ostatniego zabójstwa z `dane\mecz.json` z nagraniem.
 - [ ] **Zamknięcie okna w trakcie meczu**
   - **Ryzyko:** podczas prób aplikacja raz nie zakończyła się po zamknięciu poleceniem `taskkill` i nagrywała dalej. W 66 kolejnych próbach to się nie powtórzyło, a przyczyna jest nieznana.
   - **Jak sprawdzić:** zamknij okno podczas nagrywania. Po kilku sekundach w Menedżerze zadań nie powinno być `lol-clip-recorder.exe` ani `ffmpeg.exe`, a po ponownym uruchomieniu mecz powinien być w historii.
@@ -49,10 +49,25 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
     - Przeciągaj uchwyty i klikaj oś czasu. Obraz powinien nadążać bez wyraźnych przycięć.
     - Kliknij okno akcji na liście. Obraz powinien przejść do jego początku, a uchwyty stanąć na jego granicach.
     - Spróbuj przeciągnąć `Start` za `Koniec` i poza oś. Uchwyt powinien się zatrzymać.
-    - Wyeksportuj klip i obejrzyj plik `.mp4` z podfolderu `clips`. Powinien mieć obraz i dźwięk.
+    - Wyeksportuj klip i obejrzyj plik `.mp4` z podfolderu `klipy`. Powinien mieć obraz i dźwięk.
 - [ ] **Początek wyciętego klipu**
   - **Ryzyko:** eksport bez ponownego kodowania tnie na klatkach kluczowych, które są co sekundę. W części odtwarzaczy klip może zacząć się do sekundy wcześniej, niż pokazuje uchwyt.
   - **Jak sprawdzić:** porównaj pierwszą klatkę klipu z klatką widoczną w aplikacji po ustawieniu uchwytu `Start`.
 - [ ] **Głos z mikrofonu w odtwarzaczu aplikacji**
   - **Ryzyko:** odtwarzacz odtwarza jedną ścieżkę, czyli zwykle dźwięk systemowy. Mikrofon jest w nagraniu i w klipie, ale w aplikacji go nie słychać.
   - **Jak sprawdzić:** odtwórz w aplikacji mecz nagrany z mikrofonem i zdecyduj, czy taki podgląd wystarcza.
+- [ ] **Przeniesienie starych nagrań**
+  - **Ryzyko:** sprawdzono na kopiach dwóch prawdziwych meczów z klipami. Wszystkie nagrania przenoszą się dopiero przy pierwszym starcie nowej wersji.
+  - **Jak sprawdzić:** po pierwszym uruchomieniu zajrzyj do folderu nagrań. Liczba meczów i klipów w historii powinna być taka jak wcześniej. Lista przeniesionych plików jest w `migracja.txt`.
+- [ ] **Klawisz powtórki w grze**
+  - **Ryzyko:** naciśnięcie sprawdzono tylko komunikatem wysłanym do aplikacji, bez gry i bez prawdziwej klawiatury. Na pełnym ekranie gra albo Vanguard mogą go nie przepuścić. W trakcie nagrywania klawisz może nie docierać do gry, a F3 przenosi w niej kamerę na sojusznika.
+  - **Jak sprawdzić:** naciśnij F3 dwa razy w trakcie meczu, w trybie bez ramek i na pełnym ekranie. Po meczu na liście akcji powinny być dwie powtórki po 15 sekund, kończące się w chwili naciśnięcia.
+- [ ] **Tryb „Tylko akcje” po prawdziwym meczu**
+  - **Ryzyko:** cały cykl sprawdzono na 48-sekundowym udawanym meczu.
+  - **Jak sprawdzić:** włącz tryb, zagraj mecz i obejrzyj kilka powtórek. W folderze meczu nie powinno być `mecz.mkv`, a każda powtórka powinna pokazywać całą akcję.
+- [ ] **Jakość i HEVC**
+  - **Ryzyko:** domyślne nagranie ma teraz około 8 Mb/s zamiast 12. Jakość porównano na nagraniach już skompresowanych H.264, więc wynik jest przybliżony. Wpływu HEVC na FPS w grze nie mierzono.
+  - **Jak sprawdzić:** nagraj po kilka minut walk z jakością „Wysoka” i „Zrównoważona” oraz z enkoderem HEVC. Porównaj obraz i FPS. Klip HEVC wyślij tam, gdzie zwykle je udostępniasz.
+- [ ] **Start nagrywania przy wygaszonym ekranie**
+  - **Ryzyko:** gdy ekran jest wyłączony, Windows nie podaje obrazu i nagrywanie nie startuje po 15 sekundach prób. W trakcie gry ekran jest włączony.
+  - **Jak sprawdzić:** nie wymaga osobnej próby. Jeśli pojawi się komunikat, że ffmpeg nie odpowiada, sprawdź, czy ekran nie był wygaszony.

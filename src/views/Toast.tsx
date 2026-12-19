@@ -23,12 +23,12 @@ export default function Toast({ toast, onClose }: ToastProps) {
   }, [toast, onClose]);
 
   return (
-    <div role="status" className="fixed top-16 right-6 z-30 max-w-md">
+    <div role="status" className="fixed right-6 bottom-6 z-30 max-w-lg">
       {toast && (
         <div
           className={`flex items-center gap-4 rounded-lg border bg-panel px-4 py-3 text-sm shadow-lg ${toast.kind === "ok" ? "border-accent" : "border-death"}`}
         >
-          <span className="min-w-0 break-words">{toast.text}</span>
+          <span className="min-w-0 wrap-anywhere">{toast.text}</span>
           {toast.action && (
             <button type="button" className="button shrink-0" onClick={toast.action.run}>
               {toast.action.label}

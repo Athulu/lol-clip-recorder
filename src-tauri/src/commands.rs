@@ -1,11 +1,14 @@
 //! Komendy wywoływane z frontendu. Błędy są kodami, które tłumaczy interfejs.
 
-use std::os::windows::process::CommandExt;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::ptr;
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager, State};
+use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
 
 use crate::config;
 use crate::error::ErrorInfo;
@@ -184,19 +187,37 @@ pub fn reveal_clip(
 }
 
 /// Otwiera Eksplorator z zaznaczonym plikiem.
+///
+/// Używa funkcji systemu, bo `explorer.exe /select` czasem otwierał folder bez zaznaczenia.
 fn reveal(root: &Path, path: &Path) -> Result<(), ErrorInfo> {
-    let argument = explorer_argument(root, path)?;
-    // Eksplorator zwraca błędny kod wyjścia także po udanym otwarciu, więc nie jest sprawdzany.
-    Command::new("explorer.exe")
-        .raw_arg(argument)
-        .spawn()
-        .map(drop)
-        .map_err(|e| folder_error("explorer.exe", e))
+    let path = path_for_explorer(root, path)?;
+    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    // SAFETY: `wide` kończy się zerem, a lista zwrócona przez system jest zwalniana raz.
+    // COM jest zamykany tylko po udanym otwarciu w tym samym wątku.
+    let result = unsafe {
+        let com = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        let item = ILCreateFromPathW(wide.as_ptr());
+        let result = if item.is_null() {
+            ERROR_FILE_NOT_FOUND as i32
+        } else {
+            let result = SHOpenFolderAndSelectItems(item, 0, ptr::null(), 0);
+            ILFree(item);
+            result
+        };
+        if com >= 0 {
+            CoUninitialize();
+        }
+        result
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(folder_error(&path, io::Error::from_raw_os_error(result)))
+    }
 }
 
-/// Cudzysłów obejmuje samą ścieżkę: `/select,"C:\a, b.mp4"`. Zwykłe cytowanie argumentów
-/// objęłoby całość, a wtedy Eksplorator otwiera folder domyślny.
-fn explorer_argument(root: &Path, path: &Path) -> Result<String, ErrorInfo> {
+/// Pełna ścieżka bez przedrostka `\\?\`. Plik musi istnieć i leżeć w folderze nagrań.
+fn path_for_explorer(root: &Path, path: &Path) -> Result<String, ErrorInfo> {
     let full = |path: &Path| {
         path.canonicalize()
             .map_err(|e| folder_error(&library::path_text(path), e))
@@ -206,12 +227,10 @@ fn explorer_argument(root: &Path, path: &Path) -> Result<String, ErrorInfo> {
         return Err(ErrorInfo::new("file_not_found").with("file", path.display()));
     }
     let text = library::path_text(&path);
-    // Eksplorator nie obsługuje ścieżek w postaci `\\\\?\`.
-    let text = match text.strip_prefix(r"\\?\UNC\") {
+    Ok(match text.strip_prefix(r"\\?\UNC\") {
         Some(share) => format!(r"\\{share}"),
         None => text.trim_start_matches(r"\\?\").to_string(),
-    };
-    Ok(format!("/select,\"{text}\""))
+    })
 }
 
 #[cfg(test)]
@@ -263,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn explorer_gets_quoted_path_inside_recordings_only() {
+    fn explorer_gets_plain_path_inside_recordings_only() {
         let dir = tempdir().unwrap();
         let root = dir.path().join("Żółte nagrania, 2026");
         fs::create_dir(&root).unwrap();
@@ -271,15 +290,14 @@ mod tests {
         fs::write(&file, "").unwrap();
         fs::write(dir.path().join("inny.mp4"), "").unwrap();
 
-        let argument = explorer_argument(&root, &file).unwrap();
-        assert!(argument.starts_with("/select,\""), "{argument}");
-        assert!(!argument.contains(r"\\?\"), "{argument}");
+        let shown = path_for_explorer(&root, &file).unwrap();
+        assert!(!shown.contains(r"\\?\"), "{shown}");
         assert!(
-            argument.ends_with("\\Żółte nagrania, 2026\\01 00m31s Smierc, Asysta.mp4\""),
-            "{argument}"
+            shown.ends_with("\\Żółte nagrania, 2026\\01 00m31s Smierc, Asysta.mp4"),
+            "{shown}"
         );
         for outside in ["../inny.mp4", "brak.mp4"] {
-            assert!(explorer_argument(&root, &root.join(outside)).is_err());
+            assert!(path_for_explorer(&root, &root.join(outside)).is_err());
         }
     }
 

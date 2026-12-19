@@ -1,8 +1,8 @@
 # LoL Clip Recorder: specyfikacja zmian v2
 
-Status: **do akceptacji, nic nie jest jeszcze zakodowane**. Data: 2026-12-19.
+Status: **zaakceptowana 2026-12-19, etapy 7–13 wdrożone**. To, co wymaga prawdziwej gry, jest na liście w `TEST.md`.
 
-Dokument uzupełnia `SPEC.md`. Tam, gdzie się różnią (układ folderu nagrań, lista enkoderów, pola modeli), po akceptacji obowiązuje ta wersja.
+Dokument uzupełnia `SPEC.md`. Tam, gdzie się różnią (układ folderu nagrań, lista enkoderów, pola modeli), obowiązuje ta wersja.
 
 ## 1. Co się zmieni
 
@@ -134,7 +134,7 @@ Otwiera Eksplorator z zaznaczonym plikiem.
 | Kafelek akcji w trybie „Cały mecz” | przycisk „Zapisz i pokaż” najpierw wycina powtórkę, a kolejne kliknięcia tylko ją pokazują |
 | Powiadomienie po eksporcie klipu | wyeksportowany klip |
 
-Frontend przekazuje `id` meczu i numer powtórki, a nie dowolną ścieżkę. Backend sam ustala plik i sprawdza, czy leży w folderze nagrań. Używa wywołania odpowiadającego `explorer /select,"<plik>"`, które musi działać dla ścieżek ze spacjami, przecinkami i polskimi znakami. Gdy pliku już nie ma, pojawia się komunikat.
+Frontend przekazuje `id` meczu i numer powtórki, a nie dowolną ścieżkę. Backend sam ustala plik i sprawdza, czy leży w folderze nagrań. Używa funkcji systemu `SHOpenFolderAndSelectItems` (`explorer /select` czasem nie zaznaczał pliku), która musi działać dla ścieżek ze spacjami, przecinkami i polskimi znakami. Gdy pliku już nie ma, pojawia się komunikat.
 
 ## 7. Okno akcji
 
