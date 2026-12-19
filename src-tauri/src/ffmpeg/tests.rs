@@ -76,7 +76,7 @@ fn record_args_for_default_config() {
     assert!(has(&args, &["-c:v", "h264_nvenc"]));
     assert!(has(&args, &["-r", "60"]));
     assert!(has(&args, &["-g", "60"]));
-    assert!(has(&args, &["-b:v", "12441k"]));
+    assert!(has(&args, &["-b:v", "7999k"]));
     assert!(args.iter().any(|arg| arg.contains("framerate=60,")));
     assert!(args.iter().any(|arg| arg.starts_with("scale=1920:1080:")));
     assert!(has(&args, &["-f", "matroska", "match_1.mkv"]));
@@ -88,6 +88,9 @@ fn record_args_follow_resolution_fps_and_encoder() {
         ("1280x720", "scale=1280:720:", 30, "h264_amf"),
         ("2560x1440", "scale=2560:1440:", 60, "h264_qsv"),
         ("3840x2160", "scale=3840:2160:", 120, "h264_nvenc"),
+        ("1920x1080", "scale=1920:1080:", 60, "hevc_nvenc"),
+        ("1920x1080", "scale=1920:1080:", 60, "hevc_amf"),
+        ("1920x1080", "scale=1920:1080:", 60, "hevc_qsv"),
     ] {
         let args = record_args(&AppConfig {
             resolution: resolution.to_string(),
@@ -101,6 +104,40 @@ fn record_args_follow_resolution_fps_and_encoder() {
         assert!(args.iter().any(|arg| arg.starts_with(scale)), "{args:?}");
         assert!(args.iter().any(|arg| arg.contains(&framerate)), "{args:?}");
     }
+}
+
+#[test]
+fn quality_sets_bitrate_for_any_resolution() {
+    for (quality, resolution, bitrate) in [
+        (Quality::High, "1920x1080", "12441k"),
+        (Quality::Balanced, "1920x1080", "7999k"),
+        (Quality::Small, "1920x1080", "5996k"),
+        (Quality::Balanced, "1280x720", "3555k"),
+    ] {
+        let args = record_args(&AppConfig {
+            quality,
+            resolution: resolution.to_string(),
+            ..config()
+        });
+        assert!(has(&args, &["-b:v", bitrate]), "{args:?}");
+    }
+}
+
+#[test]
+fn hevc_clip_gets_compatible_tag() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("mecz.mkv");
+    let clip = dir.path().join("klip.mp4");
+    #[rustfmt::skip]
+    run("ffmpeg", &[
+        "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=3",
+        "-c:v", "libx265", "-x265-params", "log-level=error:keyint=30", "-pix_fmt", "yuv420p",
+    ], &source);
+    export_clip(&source, 1.0, 2.0, &clip).unwrap();
+    assert_eq!(
+        probe("stream=codec_name,codec_tag_string", &clip),
+        ["hevc,hvc1"]
+    );
 }
 
 #[test]

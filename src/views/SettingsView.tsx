@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { getConfig, listAudioDevices, saveConfig } from "../backend";
 import { errorText } from "../format";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import {
   DEFAULT_CONFIG,
   HOTKEYS,
@@ -10,7 +10,9 @@ import {
   MAX_REPLAY_SECONDS,
   MAX_SECONDS,
   MIN_REPLAY_SECONDS,
+  QUALITIES,
   type SecondsField,
+  hourSize,
   isValidConfig,
   isValidReplaySeconds,
   isValidSeconds,
@@ -18,7 +20,7 @@ import {
   toggleGroup,
   withCurrent,
 } from "../settings";
-import type { AppConfig, Language, RecordingMode } from "../types";
+import type { AppConfig, Language, Quality, RecordingMode } from "../types";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
@@ -26,6 +28,9 @@ const ENCODERS: Record<string, string> = {
   h264_nvenc: "NVIDIA (NVENC)",
   h264_amf: "AMD (AMF)",
   h264_qsv: "Intel (Quick Sync)",
+  hevc_nvenc: "NVIDIA (NVENC), HEVC",
+  hevc_amf: "AMD (AMF), HEVC",
+  hevc_qsv: "Intel (Quick Sync), HEVC",
 };
 const DEFAULT_MIC = "default";
 
@@ -161,6 +166,20 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
               options={withCurrent(FRAME_RATES, config.fps).map(String)}
               optionLabel={(value) => `${value} FPS`}
               onChange={(fps) => update({ fps: Number(fps) })}
+            />
+            <Select
+              label={t("settings.quality")}
+              hint={t("settings.qualityHint")}
+              value={config.quality}
+              options={QUALITIES}
+              optionLabel={(value) =>
+                t(`settings.quality.${value as Quality}`, {
+                  size: hourSize(config, value as Quality).toLocaleString(locale(), {
+                    maximumFractionDigits: 1,
+                  }),
+                })
+              }
+              onChange={(quality) => update({ quality: quality as Quality })}
             />
             <Select
               label={t("settings.encoder")}

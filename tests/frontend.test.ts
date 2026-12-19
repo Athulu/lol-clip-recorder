@@ -7,6 +7,7 @@ import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
 import {
   DEFAULT_CONFIG,
   KEEP_GROUPS,
+  hourSize,
   isValidConfig,
   keepsGroup,
   toggleGroup,
@@ -121,6 +122,13 @@ test("wybór zachowywanych akcji obejmuje całe grupy", () => {
   assert.ok(!keepsGroup(noObjectives, "objectives"));
   assert.ok(keepsGroup(noObjectives, "deaths"));
   assert.deepEqual([...toggleGroup(noObjectives, "objectives", true)].sort(), [...all].sort());
+});
+
+test("rozmiar godziny nagrania zgadza się z pomiarem", () => {
+  const sizes = (["high", "balanced", "small"] as const).map((quality) =>
+    hourSize(DEFAULT_CONFIG, quality).toFixed(1),
+  );
+  assert.deepEqual(sizes, ["5.7", "3.7", "2.8"]);
 });
 
 test("bieżąca wartość spoza listy pozostaje do wyboru", () => {

@@ -25,6 +25,17 @@ pub struct AppConfig {
     /// Klawisz od `F1` do `F11` zapisujący ostatnie `replay_seconds` sekund.
     pub replay_hotkey: String,
     pub replay_seconds: u64,
+    pub quality: Quality,
+}
+
+/// Docelowy rozmiar nagrania; bitrate wylicza `ffmpeg::build_record_args`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    High,
+    #[default]
+    Balanced,
+    Small,
 }
 
 /// Język interfejsu. Nazwy plików i folderów od niego nie zależą.
@@ -56,6 +67,7 @@ impl Default for AppConfig {
             keep_events: EventType::ALL.to_vec(),
             replay_hotkey: "F3".to_string(),
             replay_seconds: 15,
+            quality: Quality::Balanced,
         }
     }
 }
@@ -223,6 +235,7 @@ mod tests {
             keep_events: vec![EventType::BaronKill],
             replay_hotkey: "F8".to_string(),
             replay_seconds: 30,
+            quality: Quality::Small,
         });
     }
 
@@ -249,7 +262,8 @@ mod tests {
                     "ElderKill", "BaronKill", "TurretKilled", "UltimateUsed"
                 ],
                 "replay_hotkey": "F3",
-                "replay_seconds": 15
+                "replay_seconds": 15,
+                "quality": "balanced"
             })
         );
     }

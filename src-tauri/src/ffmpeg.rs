@@ -15,10 +15,17 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::job;
-use crate::models::AppConfig;
+use crate::models::{AppConfig, Quality};
 use crate::system_audio::{self, SystemAudio};
 
-pub const SUPPORTED_ENCODERS: [&str; 3] = ["h264_nvenc", "h264_amf", "h264_qsv"];
+pub const SUPPORTED_ENCODERS: [&str; 6] = [
+    "h264_nvenc",
+    "h264_amf",
+    "h264_qsv",
+    "hevc_nvenc",
+    "hevc_amf",
+    "hevc_qsv",
+];
 /// Wartość `mic_device` oznaczająca domyślny mikrofon Windows.
 pub const DEFAULT_MIC: &str = "default";
 
@@ -229,9 +236,19 @@ pub fn build_record_args(
         "scale={width}:{height}:force_original_aspect_ratio=decrease,\
          pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=nv12"
     )]);
-    // 0,1 bita na piksel, czyli około 12 Mb/s dla 1080p60.
-    let bitrate_k = u64::from(width) * u64::from(height) * u64::from(fps) / 10_000;
+    // Dziesięciotysięczne części bita na piksel. Dla 1080p60 to około 12, 8 i 6 Mb/s.
+    let density = match config.quality {
+        Quality::High => 1000,
+        Quality::Balanced => 643,
+        Quality::Small => 482,
+    };
+    let pixels_per_second = u64::from(width) * u64::from(height) * u64::from(fps);
+    let bitrate_k = pixels_per_second * density / 10_000_000;
     push(&["-c:v", &config.encoder]);
+    if config.encoder == "hevc_nvenc" {
+        // W pomiarze na nagraniach z gry dawał wyraźnie lepszy obraz niż preset domyślny.
+        push(&["-preset", "p6"]);
+    }
     push(&["-b:v", &format!("{bitrate_k}k")]);
     push(&["-maxrate", &format!("{}k", bitrate_k * 3 / 2)]);
     push(&["-bufsize", &format!("{}k", bitrate_k * 2)]);
@@ -465,11 +482,16 @@ pub fn export_clip(
         return Err(FfmpegError::InvalidRange { start_sec, end_sec });
     }
     let (start, end) = (format!("{start_sec:.3}"), format!("{end_sec:.3}"));
+    let hevc = is_hevc(&read_header(source)?);
     run_to_file(source, output, |command| {
         command
             .args(["-ss", &start, "-to", &end, "-i"])
             .arg(source)
             .args(["-map", "0", "-c", "copy", "-movflags", "+faststart"]);
+        if hevc {
+            // Bez tego oznaczenia część odtwarzaczy nie rozpoznaje HEVC w pliku mp4.
+            command.args(["-tag:v", "hvc1"]);
+        }
     })
 }
 
@@ -491,17 +513,29 @@ pub fn generate_thumbnail(source: &Path, time_sec: f64, output: &Path) -> Result
     })
 }
 
-/// Długość nagrania w sekundach. Plik bez niej w nagłówku (przerwane nagranie) jest
-/// odczytywany do końca, co dla długiego meczu trwa dłużej.
-pub fn media_duration(source: &Path) -> Result<f64, FfmpegError> {
+/// Opis pliku i jego ścieżek; dla niepoprawnego pliku zawiera komunikat o błędzie.
+fn read_header(source: &Path) -> Result<String, FfmpegError> {
     // ffmpeg kończy tę komendę błędem, bo nie ma pliku wynikowego, ale wypisuje nagłówek.
-    let header = ffmpeg_command()
+    let output = ffmpeg_command()
         .arg("-i")
         .arg(source)
         .stdin(Stdio::null())
         .output()
         .map_err(spawn_error)?;
-    if let Some(seconds) = header_duration(&String::from_utf8_lossy(&header.stderr)) {
+    Ok(String::from_utf8_lossy(&output.stderr).into_owned())
+}
+
+/// Szuka linii `  Stream #0:0: Video: hevc (Main), …`.
+fn is_hevc(header: &str) -> bool {
+    header
+        .lines()
+        .any(|line| line.trim_start().starts_with("Stream #") && line.contains(": Video: hevc"))
+}
+
+/// Długość nagrania w sekundach. Plik bez niej w nagłówku (przerwane nagranie) jest
+/// odczytywany do końca, co dla długiego meczu trwa dłużej.
+pub fn media_duration(source: &Path) -> Result<f64, FfmpegError> {
+    if let Some(seconds) = header_duration(&read_header(source)?) {
         return Ok(seconds);
     }
 

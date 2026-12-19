@@ -1,4 +1,4 @@
-import type { AppConfig, EventType } from "./types";
+import type { AppConfig, EventType, Quality } from "./types";
 
 /** Wartości domyślne ze SPEC.md. Pusty folder backend zamienia na domyślny. */
 export const DEFAULT_CONFIG: AppConfig = {
@@ -27,6 +27,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   ],
   replay_hotkey: "F3",
   replay_seconds: 15,
+  quality: "balanced",
 };
 
 /** Akcje wybierane razem w ustawieniu „Zachowuj akcje”. */
@@ -48,6 +49,20 @@ export function toggleGroup(kept: EventType[], group: KeepGroup, checked: boolea
   const types: EventType[] = KEEP_GROUPS[group];
   const others = kept.filter((type) => !types.includes(type));
   return checked ? [...others, ...types] : others;
+}
+
+/** Bity na piksel, takie same jak w `build_record_args` w src-tauri/src/ffmpeg.rs. */
+const BITS_PER_PIXEL: Record<Quality, number> = { high: 0.1, balanced: 0.0643, small: 0.0482 };
+const AUDIO_TRACK_BPS = 160_000;
+
+export const QUALITIES = Object.keys(BITS_PER_PIXEL) as Quality[];
+
+/** Przybliżony rozmiar godziny nagrania w GB. */
+export function hourSize(config: AppConfig, quality: Quality): number {
+  const [width, height] = config.resolution.split("x").map(Number);
+  const tracks = Number(config.audio_system) + Number(config.audio_mic);
+  const video = width * height * config.fps * BITS_PER_PIXEL[quality];
+  return ((video + tracks * AUDIO_TRACK_BPS) * 3600) / 8 / 1e9;
 }
 
 export const MAX_SECONDS = 300;

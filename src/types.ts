@@ -18,7 +18,10 @@ export interface AppConfig {
   keep_events: EventType[];
   replay_hotkey: string;
   replay_seconds: number;
+  quality: Quality;
 }
+
+export type Quality = "high" | "balanced" | "small";
 
 export type Language = "pl" | "en";
 
