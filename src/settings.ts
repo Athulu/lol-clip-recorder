@@ -1,4 +1,4 @@
-import type { AppConfig } from "./types";
+import type { AppConfig, EventType } from "./types";
 
 /** Wartości domyślne ze SPEC.md. Pusty folder backend zamienia na domyślny. */
 export const DEFAULT_CONFIG: AppConfig = {
@@ -14,7 +14,39 @@ export const DEFAULT_CONFIG: AppConfig = {
   merge_window: 10,
   track_ultimates: true,
   language: "pl",
+  recording_mode: "full",
+  keep_events: [
+    "ChampionKill",
+    "Assist",
+    "Death",
+    "DragonKill",
+    "ElderKill",
+    "BaronKill",
+    "TurretKilled",
+    "UltimateUsed",
+  ],
 };
+
+/** Akcje wybierane razem w ustawieniu „Zachowuj akcje”. */
+export const KEEP_GROUPS = {
+  kills: ["ChampionKill"],
+  assists: ["Assist"],
+  deaths: ["Death"],
+  turrets: ["TurretKilled"],
+  objectives: ["DragonKill", "ElderKill", "BaronKill"],
+  ultimates: ["UltimateUsed"],
+} satisfies Record<string, EventType[]>;
+
+export type KeepGroup = keyof typeof KEEP_GROUPS;
+
+export const keepsGroup = (kept: EventType[], group: KeepGroup) =>
+  KEEP_GROUPS[group].every((type) => kept.includes(type));
+
+export function toggleGroup(kept: EventType[], group: KeepGroup, checked: boolean): EventType[] {
+  const types: EventType[] = KEEP_GROUPS[group];
+  const others = kept.filter((type) => !types.includes(type));
+  return checked ? [...others, ...types] : others;
+}
 
 export const MAX_SECONDS = 300;
 

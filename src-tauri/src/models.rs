@@ -19,6 +19,9 @@ pub struct AppConfig {
     pub merge_window: u64,
     pub track_ultimates: bool,
     pub language: Language,
+    pub recording_mode: RecordingMode,
+    /// Akcje, dla których tryb „Tylko akcje” zostawia powtórkę.
+    pub keep_events: Vec<EventType>,
 }
 
 /// Język interfejsu. Nazwy plików i folderów od niego nie zależą.
@@ -46,6 +49,8 @@ impl Default for AppConfig {
             merge_window: 10,
             track_ultimates: true,
             language: Language::Polish,
+            recording_mode: RecordingMode::Full,
+            keep_events: EventType::ALL.to_vec(),
         }
     }
 }
@@ -60,6 +65,19 @@ pub enum EventType {
     BaronKill,
     TurretKilled,
     UltimateUsed,
+}
+
+impl EventType {
+    pub const ALL: [Self; 8] = [
+        Self::ChampionKill,
+        Self::Assist,
+        Self::Death,
+        Self::DragonKill,
+        Self::ElderKill,
+        Self::BaronKill,
+        Self::TurretKilled,
+        Self::UltimateUsed,
+    ];
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -196,6 +214,8 @@ mod tests {
             merge_window: 3,
             track_ultimates: false,
             language: Language::English,
+            recording_mode: RecordingMode::Actions,
+            keep_events: vec![EventType::BaronKill],
         });
     }
 
@@ -215,7 +235,12 @@ mod tests {
                 "seconds_after": 10,
                 "merge_window": 10,
                 "track_ultimates": true,
-                "language": "pl"
+                "language": "pl",
+                "recording_mode": "full",
+                "keep_events": [
+                    "ChampionKill", "Assist", "Death", "DragonKill",
+                    "ElderKill", "BaronKill", "TurretKilled", "UltimateUsed"
+                ]
             })
         );
     }

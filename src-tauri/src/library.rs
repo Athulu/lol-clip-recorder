@@ -445,15 +445,20 @@ pub fn export_clip(
 const REPLAY_TOLERANCE_SEC: f64 = 1.5;
 
 /// Wycina okna z pełnego nagrania do folderu `powtorki` i uzupełnia ich `file`.
-/// Okna, które mają już plik, są pomijane. Po błędzie usuwa pliki z tego wywołania.
-pub fn cut_replays(files: &MatchFiles, windows: &mut [ClipWindow]) -> Result<(), LibraryError> {
+/// Pomija okna z plikiem i te, których nie wybiera `wanted`. Po błędzie usuwa pliki z tego
+/// wywołania.
+pub fn cut_replays(
+    files: &MatchFiles,
+    windows: &mut [ClipWindow],
+    wanted: impl Fn(&ClipWindow) -> bool,
+) -> Result<(), LibraryError> {
     let mut created: Vec<PathBuf> = Vec::new();
     let mut number = 0;
     for window in windows.iter_mut() {
         if window.kind == WindowKind::Auto {
             number += 1;
         }
-        if window.path.is_some() {
+        if window.path.is_some() || !wanted(window) {
             continue;
         }
         match cut_replay(files, window, number) {
@@ -1063,7 +1068,7 @@ mod tests {
             window(0.0, 2.0, WindowKind::Auto),
             window(50.0, 60.0, WindowKind::Auto),
         ];
-        assert!(cut_replays(&files, &mut windows).is_err());
+        assert!(cut_replays(&files, &mut windows, |_| true).is_err());
         assert!(!files.replays.exists());
         assert!(files.video.exists());
     }
@@ -1074,7 +1079,7 @@ mod tests {
         let files = add_folder(dir.path(), "1", "Vi");
         record(&files.video);
         let mut windows = vec![window(2.0, 8.0, WindowKind::Auto)];
-        cut_replays(&files, &mut windows).unwrap();
+        cut_replays(&files, &mut windows, |_| true).unwrap();
         set_windows(&files, windows, RecordingMode::Actions);
         fs::remove_file(&files.video).unwrap();
 
@@ -1097,7 +1102,7 @@ mod tests {
         let files = add_folder(dir.path(), "1", "Vi");
         record(&files.video);
         let mut windows = vec![window(1.0, 4.0, WindowKind::Manual)];
-        cut_replays(&files, &mut windows).unwrap();
+        cut_replays(&files, &mut windows, |_| true).unwrap();
         set_windows(&files, windows, RecordingMode::Full);
         export_clip(dir.path(), "1", 5.0, 7.0).unwrap();
         export_clip(dir.path(), "1", 5.0, 7.0).unwrap();

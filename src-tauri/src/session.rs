@@ -10,7 +10,9 @@ use tokio::sync::mpsc;
 use crate::error::ErrorInfo;
 use crate::ffmpeg::{self, FfmpegError, Recorder};
 use crate::library::{self, LibraryError, MatchFiles};
-use crate::models::{AppConfig, ClipWindow, EventType, GameEvent, MatchMetadata};
+use crate::models::{
+    AppConfig, ClipWindow, EventType, GameEvent, MatchMetadata, RecordingMode, WindowKind,
+};
 use crate::riot_api::{merge_events, MatchSignal, MatchSummary};
 
 /// Trwające nagranie; w testach zastępuje je gotowy plik.
@@ -184,8 +186,16 @@ fn finish<R: Recording>(
             };
             save(&files, metadata).map_err(SessionError::from)
         });
+    // Przerwane nagranie zostaje w całości, bo powtórki z niego mogą być niepełne.
+    if let (Ok(metadata), true) = (&saved, completed_at.is_some()) {
+        if config.recording_mode == RecordingMode::Actions {
+            if let Err(err) = keep_only_actions(&files, metadata, &config.keep_events) {
+                notify(SessionEvent::Failed(err.into()));
+            }
+        }
+    }
     notify(match saved {
-        Ok(()) => SessionEvent::Saved,
+        Ok(_) => SessionEvent::Saved,
         Err(err) => SessionEvent::Failed(err),
     });
 }
@@ -240,8 +250,69 @@ fn recorded_events(
     (events, windows)
 }
 
+/// Wycina powtórki i dopiero potem usuwa pełne nagranie. Po każdym błędzie zostaje ono
+/// w historii razem z niezmienionymi oknami akcji.
+fn keep_only_actions(
+    files: &MatchFiles,
+    full: &MatchMetadata,
+    keep: &[EventType],
+) -> Result<(), LibraryError> {
+    let mut windows = kept_windows(&full.clip_windows, keep);
+    library::cut_replays(files, &mut windows, |_| true)?;
+    let actions = MatchMetadata {
+        clip_windows: windows,
+        recording_mode: RecordingMode::Actions,
+        ..full.clone()
+    };
+    let replaced = library::save_metadata(&files.metadata, &actions).and_then(|()| {
+        fs::remove_file(&files.video).map_err(|source| LibraryError::Io {
+            path: files.video.clone(),
+            source,
+        })
+    });
+    if replaced.is_err() {
+        library::save_metadata(&files.metadata, full)?;
+        let _ = fs::remove_dir_all(&files.replays);
+    }
+    replaced
+}
+
+/// Okna z choć jedną zachowywaną akcją. Nakładające się są łączone, aby nie zapisywać obrazu
+/// podwójnie; powtórki z klawisza zawsze zostają osobno.
+fn kept_windows(windows: &[ClipWindow], keep: &[EventType]) -> Vec<ClipWindow> {
+    let kept = |event: &GameEvent| event.stolen || keep.contains(&event.event_type);
+    let mut result: Vec<ClipWindow> = Vec::new();
+    // Położenie ostatniego automatycznego okna w `result`.
+    let mut last_auto: Option<usize> = None;
+    for window in windows {
+        // Plik zaczyna się na pełnej sekundzie, więc okno też.
+        let window = ClipWindow {
+            start_sec: window.start_sec.floor(),
+            ..window.clone()
+        };
+        if window.kind == WindowKind::Manual {
+            result.push(window);
+            continue;
+        }
+        if !window.events.iter().any(kept) {
+            continue;
+        }
+        match last_auto.map(|index| &mut result[index]) {
+            Some(last) if window.start_sec <= last.end_sec => {
+                last.end_sec = last.end_sec.max(window.end_sec);
+                last.events.extend(window.events);
+            }
+            _ => {
+                last_auto = Some(result.len());
+                result.push(window);
+            }
+        }
+    }
+    result
+}
+
 /// Zapisuje metadane przed miniaturką, aby jej błąd nie ukrył nagrania w historii.
-fn save(files: &MatchFiles, mut metadata: MatchMetadata) -> Result<(), LibraryError> {
+fn save(files: &MatchFiles, mut metadata: MatchMetadata) -> Result<MatchMetadata, LibraryError> {
     library::save_metadata(&files.metadata, &metadata)?;
 
     let middle = metadata.duration_sec / 2.0;
@@ -252,7 +323,7 @@ fn save(files: &MatchFiles, mut metadata: MatchMetadata) -> Result<(), LibraryEr
         metadata.thumbnail_path = Some(library::path_text(&files.thumbnail));
         library::save_metadata(&files.metadata, &metadata)?;
     }
-    Ok(())
+    Ok(metadata)
 }
 
 #[cfg(test)]
@@ -281,7 +352,7 @@ mod tests {
         let status = Command::new("ffmpeg")
             .args(["-loglevel", "error", "-f", "lavfi", "-i"])
             .args(["testsrc=size=320x240:rate=10:duration=20"])
-            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "10"])
             .arg(path)
             .status()
             .unwrap();
@@ -463,5 +534,173 @@ mod tests {
         assert_eq!(events, [(2, 0.0), (3, 30.0), (4, 98.0)]);
         assert_eq!(windows, [(0.0, 10.0), (15.0, 40.0), (83.0, 100.0)]);
         assert_eq!(recorded(false).0, [(2, 0.0), (4, 98.0)]);
+    }
+
+    fn window(start_sec: f64, end_sec: f64, events: &[EventType]) -> ClipWindow {
+        let events = events.iter().map(|t| event(1, start_sec, *t)).collect();
+        ClipWindow {
+            start_sec,
+            end_sec,
+            events,
+            ..ClipWindow::default()
+        }
+    }
+
+    #[test]
+    fn overlapping_windows_are_joined_and_unwanted_dropped() {
+        use EventType::{Assist, BaronKill, ChampionKill, Death};
+        let mut steal = window(200.0, 225.0, &[BaronKill]);
+        steal.events[0].stolen = true;
+        let manual = ClipWindow {
+            kind: WindowKind::Manual,
+            ..window(12.5, 27.5, &[])
+        };
+        let windows = [
+            window(10.5, 40.2, &[ChampionKill]),
+            manual,
+            window(35.0, 60.0, &[Death, Assist]),
+            // Po zaokrągleniu do pełnej sekundy też nachodzi na poprzednie.
+            window(60.0, 85.0, &[Assist]),
+            window(100.0, 125.0, &[Death]),
+            steal,
+        ];
+        let spans = |keep: &[EventType]| -> Vec<(f64, f64, usize)> {
+            let kept = kept_windows(&windows, keep);
+            let span = |w: &ClipWindow| (w.start_sec, w.end_sec, w.events.len());
+            kept.iter().map(span).collect()
+        };
+        assert_eq!(
+            spans(&EventType::ALL),
+            [
+                (10.0, 85.0, 4),
+                (12.0, 27.5, 0),
+                (100.0, 125.0, 1),
+                (200.0, 225.0, 1)
+            ]
+        );
+        assert_eq!(
+            spans(&[ChampionKill]),
+            [(10.0, 40.2, 1), (12.0, 27.5, 0), (200.0, 225.0, 1)]
+        );
+        assert_eq!(spans(&[]), [(12.0, 27.5, 0), (200.0, 225.0, 1)]);
+    }
+
+    fn actions_config(dir: &Path) -> AppConfig {
+        AppConfig {
+            recording_mode: RecordingMode::Actions,
+            seconds_after: 3,
+            merge_window: 1,
+            ..config(dir)
+        }
+    }
+
+    #[test]
+    fn actions_mode_leaves_only_replays() {
+        let dir = tempdir().unwrap();
+        let events = vec![
+            event(1, 605.0, EventType::ChampionKill),
+            event(2, 614.0, EventType::Death),
+        ];
+        let notices = run_with(
+            &actions_config(dir.path()),
+            vec![started(600.0), ended(events)],
+            |_, path| fake_recording(path, false),
+        );
+
+        assert!(matches!(notices[..], [SessionEvent::Saved]), "{notices:?}");
+        let saved = library::list_matches(dir.path()).unwrap().remove(0);
+        assert_eq!(saved.recording_mode, RecordingMode::Actions);
+        assert!(saved.thumbnail_path.is_some());
+        let spans: Vec<_> = saved
+            .clip_windows
+            .iter()
+            .map(|w| (w.start_sec, w.end_sec))
+            .collect();
+        assert_eq!(spans, [(2.0, 8.0), (11.0, 17.0)]);
+        for window in &saved.clip_windows {
+            let path = Path::new(window.path.as_ref().unwrap());
+            let length = ffmpeg::media_duration(path).unwrap();
+            assert!((length - 6.0).abs() < 0.6, "{length}");
+            let folder = path.parent().unwrap().parent().unwrap();
+            assert!(!folder.join("mecz.mkv").exists());
+        }
+    }
+
+    #[test]
+    fn actions_mode_without_actions_keeps_only_match_data() {
+        let dir = tempdir().unwrap();
+        run_with(
+            &actions_config(dir.path()),
+            vec![started(600.0), ended(Vec::new())],
+            |_, path| fake_recording(path, false),
+        );
+        let saved = library::list_matches(dir.path()).unwrap().remove(0);
+        assert!(saved.clip_windows.is_empty());
+        assert!(library::match_file(dir.path(), &saved.id).is_err());
+    }
+
+    #[test]
+    fn interrupted_recording_is_never_reduced_to_actions() {
+        let dir = tempdir().unwrap();
+        let notices = run_with(
+            &actions_config(dir.path()),
+            vec![
+                started(600.0),
+                ended(vec![event(1, 605.0, EventType::ChampionKill)]),
+            ],
+            |_, path| fake_recording(path, true),
+        );
+        assert_eq!(notices.len(), 2);
+        let saved = library::list_matches(dir.path()).unwrap().remove(0);
+        assert_eq!(saved.recording_mode, RecordingMode::Full);
+        assert!(Path::new(&saved.video_path).is_file());
+    }
+
+    #[test]
+    fn failed_cut_keeps_full_recording() {
+        let dir = tempdir().unwrap();
+        let files = MatchFiles::create(dir.path(), "2026-12-19T12:00:00Z", "Vi").unwrap();
+        fake_recording(&files.video, false).unwrap();
+        let full = MatchMetadata {
+            id: "1".to_string(),
+            clip_windows: vec![
+                window(1.0, 5.0, &[EventType::Death]),
+                window(60.0, 70.0, &[EventType::Death]),
+            ],
+            ..MatchMetadata::default()
+        };
+        library::save_metadata(&files.metadata, &full).unwrap();
+
+        assert!(keep_only_actions(&files, &full, &EventType::ALL).is_err());
+
+        assert!(files.video.is_file());
+        assert!(!files.replays.exists());
+        let saved = library::list_matches(dir.path()).unwrap().remove(0);
+        assert_eq!(saved.recording_mode, RecordingMode::Full);
+        assert_eq!(saved.clip_windows, full.clip_windows);
+    }
+
+    #[test]
+    fn locked_recording_stays_in_full_mode() {
+        let dir = tempdir().unwrap();
+        let files = MatchFiles::create(dir.path(), "2026-12-19T12:00:00Z", "Vi").unwrap();
+        fake_recording(&files.video, false).unwrap();
+        let full = MatchMetadata {
+            id: "1".to_string(),
+            clip_windows: vec![window(1.0, 5.0, &[EventType::Death])],
+            ..MatchMetadata::default()
+        };
+        // Otwarty bez FILE_SHARE_DELETE: ffmpeg może czytać, ale pliku nie da się usunąć.
+        use std::os::windows::fs::OpenOptionsExt;
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&files.video)
+            .unwrap();
+        assert!(keep_only_actions(&files, &full, &EventType::ALL).is_err());
+        drop(lock);
+        let saved = library::list_matches(dir.path()).unwrap().remove(0);
+        assert_eq!(saved.recording_mode, RecordingMode::Full);
+        assert!(!files.replays.exists());
     }
 }

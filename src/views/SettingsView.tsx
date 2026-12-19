@@ -4,13 +4,17 @@ import { errorText } from "../format";
 import { t } from "../i18n";
 import {
   DEFAULT_CONFIG,
+  KEEP_GROUPS,
+  type KeepGroup,
   MAX_SECONDS,
   type SecondsField,
   isValidConfig,
   isValidSeconds,
+  keepsGroup,
+  toggleGroup,
   withCurrent,
 } from "../settings";
-import type { AppConfig, Language } from "../types";
+import type { AppConfig, Language, RecordingMode } from "../types";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
@@ -209,6 +213,37 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
           </Panel>
 
           <Panel title={t("settings.storage")}>
+            <Select
+              label={t("settings.mode")}
+              hint={t("settings.modeHint")}
+              value={config.recording_mode}
+              options={["full", "actions"]}
+              optionLabel={(value) => t(`settings.mode.${value as RecordingMode}`)}
+              onChange={(mode) => update({ recording_mode: mode as RecordingMode })}
+            />
+            <fieldset
+              disabled={config.recording_mode !== "actions"}
+              className="grid grid-cols-[14rem_1fr] gap-x-4 disabled:opacity-50"
+            >
+              <legend className="contents">
+                <span className="text-sm">{t("settings.keep")}</span>
+              </legend>
+              <div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(Object.keys(KEEP_GROUPS) as KeepGroup[]).map((group) => (
+                    <Toggle
+                      key={group}
+                      label={t(`settings.keep.${group}`)}
+                      checked={keepsGroup(config.keep_events, group)}
+                      onChange={(checked) =>
+                        update({ keep_events: toggleGroup(config.keep_events, group, checked) })
+                      }
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-400">{t("settings.keepHint")}</p>
+              </div>
+            </fieldset>
             <Field
               label={t("settings.folder")}
               hint={t("settings.folderHint")}

@@ -13,6 +13,9 @@ export interface AppConfig {
   merge_window: number;
   track_ultimates: boolean;
   language: Language;
+  recording_mode: RecordingMode;
+  /** Akcje, dla których tryb „Tylko akcje” zostawia powtórkę. */
+  keep_events: EventType[];
 }
 
 export type Language = "pl" | "en";

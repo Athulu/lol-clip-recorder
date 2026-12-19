@@ -4,7 +4,14 @@ import { test } from "node:test";
 import { buildIndex, iconUrl } from "../src/championIcons.ts";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../src/format.ts";
 import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
-import { DEFAULT_CONFIG, isValidConfig, withCurrent } from "../src/settings.ts";
+import {
+  DEFAULT_CONFIG,
+  KEEP_GROUPS,
+  isValidConfig,
+  keepsGroup,
+  toggleGroup,
+  withCurrent,
+} from "../src/settings.ts";
 import {
   dragEdge,
   eventColor,
@@ -101,6 +108,16 @@ test("ustawienia z błędnymi sekundami nie przechodzą", () => {
   for (const merge_window of [Number.NaN, -1, 1.5, 301]) {
     assert.ok(!isValidConfig({ ...DEFAULT_CONFIG, merge_window }));
   }
+});
+
+test("wybór zachowywanych akcji obejmuje całe grupy", () => {
+  const all = DEFAULT_CONFIG.keep_events;
+  assert.deepEqual(Object.values(KEEP_GROUPS).flat().sort(), [...all].sort());
+  const noObjectives = toggleGroup(all, "objectives", false);
+  assert.equal(noObjectives.length, all.length - 3);
+  assert.ok(!keepsGroup(noObjectives, "objectives"));
+  assert.ok(keepsGroup(noObjectives, "deaths"));
+  assert.deepEqual([...toggleGroup(noObjectives, "objectives", true)].sort(), [...all].sort());
 });
 
 test("bieżąca wartość spoza listy pozostaje do wyboru", () => {
