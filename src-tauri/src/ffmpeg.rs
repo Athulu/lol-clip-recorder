@@ -35,15 +35,41 @@ pub enum FfmpegError {
     /// Nie ma programu `ffmpeg` obok aplikacji ani w `PATH`.
     NotInstalled,
     Io(io::Error),
-    InvalidConfig(String),
+    InvalidConfig(InvalidSetting),
     InvalidRange {
         start_sec: f64,
         end_sec: f64,
     },
     /// ffmpeg zakończył się błędem; zawiera końcówkę jego komunikatów.
     Failed(String),
+    /// Nie można otworzyć nagrania, z którego ma powstać nowy plik.
+    SourceUnreadable {
+        path: PathBuf,
+        source: io::Error,
+    },
+    OutputIsSource,
+    /// Nagranie nie zawiera wskazanego fragmentu.
+    EmptyResult,
     /// ffmpeg nie odpowiedział w wyznaczonym czasie i został zamknięty.
-    Timeout(&'static str),
+    StartTimeout,
+    StopTimeout,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum InvalidSetting {
+    Resolution(String),
+    Fps(u32),
+    Encoder(String),
+}
+
+impl fmt::Display for InvalidSetting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Resolution(value) => write!(f, "rozdzielczość \"{value}\""),
+            Self::Fps(value) => write!(f, "{value} FPS"),
+            Self::Encoder(value) => write!(f, "enkoder \"{value}\""),
+        }
+    }
 }
 
 impl fmt::Display for FfmpegError {
@@ -56,12 +82,18 @@ impl fmt::Display for FfmpegError {
                 )
             }
             Self::Io(source) => write!(f, "Błąd uruchamiania ffmpeg: {source}"),
-            Self::InvalidConfig(message) => write!(f, "Niepoprawne ustawienia: {message}"),
+            Self::InvalidConfig(setting) => write!(f, "Niepoprawne ustawienia: {setting}"),
             Self::InvalidRange { start_sec, end_sec } => {
                 write!(f, "Niepoprawny zakres czasu: {start_sec} s – {end_sec} s")
             }
             Self::Failed(message) => write!(f, "ffmpeg zakończył się błędem: {message}"),
-            Self::Timeout(action) => write!(f, "ffmpeg nie odpowiada ({action})"),
+            Self::SourceUnreadable { path, source } => {
+                write!(f, "Nie można otworzyć {}: {source}", path.display())
+            }
+            Self::OutputIsSource => write!(f, "Plik wynikowy nie może zastąpić nagrania"),
+            Self::EmptyResult => write!(f, "Nagranie nie zawiera wskazanego fragmentu"),
+            Self::StartTimeout => write!(f, "ffmpeg nie odpowiada (start nagrywania)"),
+            Self::StopTimeout => write!(f, "ffmpeg nie odpowiada (zatrzymanie nagrywania)"),
         }
     }
 }
@@ -69,7 +101,7 @@ impl fmt::Display for FfmpegError {
 impl std::error::Error for FfmpegError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(source) => Some(source),
+            Self::Io(source) | Self::SourceUnreadable { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -139,16 +171,15 @@ pub fn build_record_args(
     output_path: &Path,
 ) -> Result<Vec<OsString>, FfmpegError> {
     let (width, height) = parse_resolution(&config.resolution).ok_or_else(|| {
-        FfmpegError::InvalidConfig(format!("rozdzielczość \"{}\"", config.resolution))
+        FfmpegError::InvalidConfig(InvalidSetting::Resolution(config.resolution.clone()))
     })?;
     let fps = config.fps;
     if !(1..=240).contains(&fps) {
-        return Err(FfmpegError::InvalidConfig(format!("{fps} FPS")));
+        return Err(FfmpegError::InvalidConfig(InvalidSetting::Fps(fps)));
     }
     if !SUPPORTED_ENCODERS.contains(&config.encoder.as_str()) {
-        return Err(FfmpegError::InvalidConfig(format!(
-            "enkoder \"{}\"",
-            config.encoder
+        return Err(FfmpegError::InvalidConfig(InvalidSetting::Encoder(
+            config.encoder.clone(),
         )));
     }
 
@@ -306,7 +337,7 @@ impl Recorder {
             Ok(()) => Ok(recorder),
             Err(RecvTimeoutError::Timeout) => {
                 recorder.kill();
-                Err(FfmpegError::Timeout("start nagrywania"))
+                Err(FfmpegError::StartTimeout)
             }
             // Zamknięte stdout bez żadnej klatki oznacza, że ffmpeg się zakończył.
             Err(RecvTimeoutError::Disconnected) => {
@@ -326,7 +357,7 @@ impl Recorder {
             Some(_) => Err(FfmpegError::Failed(self.take_stderr())),
             None => {
                 self.kill();
-                Err(FfmpegError::Timeout("zatrzymanie nagrywania"))
+                Err(FfmpegError::StopTimeout)
             }
         }
     }
@@ -512,13 +543,12 @@ fn run_to_file(
     output: &Path,
     add_args: impl FnOnce(&mut Command),
 ) -> Result<(), FfmpegError> {
-    let source_path = fs::canonicalize(source).map_err(|err| {
-        FfmpegError::Failed(format!("nie można otworzyć {}: {err}", source.display()))
+    let source_path = fs::canonicalize(source).map_err(|err| FfmpegError::SourceUnreadable {
+        path: source.to_path_buf(),
+        source: err,
     })?;
     if fs::canonicalize(output).is_ok_and(|output_path| output_path == source_path) {
-        return Err(FfmpegError::Failed(
-            "plik wynikowy nie może zastąpić nagrania".to_string(),
-        ));
+        return Err(FfmpegError::OutputIsSource);
     }
 
     let mut command = ffmpeg_command();
@@ -535,9 +565,7 @@ fn run_to_file(
     // Dla czasu za końcem nagrania ffmpeg może zgłosić sukces, choć nic nie zapisał.
     match fs::metadata(output) {
         Ok(metadata) if metadata.len() > 0 => Ok(()),
-        _ => Err(FfmpegError::Failed(
-            "nagranie nie zawiera wskazanego fragmentu".to_string(),
-        )),
+        _ => Err(FfmpegError::EmptyResult),
     }
 }
 

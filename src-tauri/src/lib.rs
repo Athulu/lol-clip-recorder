@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod config;
+pub mod error;
 pub mod ffmpeg;
 mod job;
 pub mod library;
@@ -16,13 +17,14 @@ use std::thread::{self, JoinHandle};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::{mpsc, oneshot};
 
-use commands::ConfigStore;
+use commands::{ConfigStore, StartupNotices};
+use error::ErrorInfo;
 use ffmpeg::Recorder;
 use session::SessionEvent;
 
 /// Zdarzenie dla frontendu: w historii pojawił się nowy mecz.
 const MATCH_SAVED: &str = "match-saved";
-/// Zdarzenie dla frontendu z komunikatem o problemie z nagrywaniem.
+/// Zdarzenie dla frontendu z błędem (`ErrorInfo`) dotyczącym z nagrywaniem.
 const RECORDING_ERROR: &str = "recording-error";
 
 /// Wykrywanie meczów i nagrywanie działające w tle.
@@ -47,7 +49,7 @@ impl Background {
                         SessionEvent::Saved => {
                             let _ = session_app.emit(MATCH_SAVED, ());
                         }
-                        SessionEvent::Failed(err) => report_error(&session_app, &err.to_string()),
+                        SessionEvent::Failed(err) => report_error(&session_app, err.into()),
                     },
                 );
             })?;
@@ -59,7 +61,7 @@ impl Background {
             // Ulty są śledzone zawsze, a ustawienie `track_ultimates` stosuje `session`,
             // dzięki czemu jego zmiana działa od kolejnego meczu bez restartu.
             if let Err(err) = riot_api::watch_matches_until(true, signals_tx, shutdown).await {
-                report_error(&watcher_app, &err.to_string());
+                report_error(&watcher_app, err.into());
             }
         });
         Ok(Self { shutdown, session })
@@ -72,14 +74,31 @@ impl Background {
     }
 }
 
-fn report_error(app: &AppHandle, message: &str) {
-    eprintln!("{message}");
-    let _ = app.emit(RECORDING_ERROR, message);
+fn report_error(app: &AppHandle, error: ErrorInfo) {
+    eprintln!("{error}");
+    let _ = app.emit(RECORDING_ERROR, error);
+}
+
+/// O plikach bez danych meczu informuje tylko raz, po przeniesieniu pozostałych.
+fn migration_notices(report: migration::Report) -> Vec<ErrorInfo> {
+    let mut notices = Vec::new();
+    for (file, detail) in report.failed {
+        notices.push(
+            ErrorInfo::new("migration_failed")
+                .with("file", file)
+                .with("detail", detail),
+        );
+    }
+    if report.moved > 0 && !report.left.is_empty() {
+        notices.push(ErrorInfo::new("migration_left").with("files", report.left.join(", ")));
+    }
+    notices
 }
 
 pub fn run() -> tauri::Result<()> {
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            commands::take_startup_notices,
             commands::get_config,
             commands::save_config,
             commands::list_audio_devices,
@@ -94,17 +113,17 @@ pub fn run() -> tauri::Result<()> {
                 app.path().video_dir()?.join("LoLClips"),
             );
             // Uszkodzona konfiguracja nie blokuje startu: błąd pokaże `get_config`.
+            let mut notices = Vec::new();
             let allowed = store.load().and_then(|config| {
                 // Przed wykrywaniem meczów, aby nie ruszyć pliku, który jest właśnie nagrywany.
                 let report = migration::migrate(Path::new(&config.output_dir));
-                for (file, reason) in &report.failed {
-                    eprintln!("Nie przeniesiono {file}: {reason}");
-                }
+                notices = migration_notices(report);
                 commands::allow_recordings(handle, &config.output_dir)
             });
-            if let Err(message) = allowed {
-                eprintln!("{message}");
+            if let Err(error) = allowed {
+                eprintln!("{error}");
             }
+            app.manage(StartupNotices(Mutex::new(notices)));
             app.manage(store);
             let background = Background::start(handle)?;
             app.manage(Mutex::new(Some(background)));

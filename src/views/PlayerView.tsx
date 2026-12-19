@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { exportClip, fileUrl } from "../backend";
 import { errorText, formatDate, formatDuration } from "../format";
+import { eventLabel, t } from "../i18n";
 import {
   type RangeEdge,
   dragEdge,
@@ -58,9 +59,9 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
     setExporting(true);
     try {
       const path = await exportClip(match.id, range.start, range.end);
-      onToast({ kind: "ok", text: `Zapisano klip: ${path}` });
+      onToast({ kind: "ok", text: t("player.exported", { path }) });
     } catch (err) {
-      onToast({ kind: "error", text: `Nie udało się zapisać klipu: ${errorText(err)}` });
+      onToast({ kind: "error", text: t("player.exportFailed", { error: errorText(err) }) });
     } finally {
       setExporting(false);
     }
@@ -70,10 +71,10 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
     <section>
       <div className="mb-4 flex items-center gap-4">
         <button type="button" className="button" onClick={onBack}>
-          Wróć do historii
+          {t("player.back")}
         </button>
         <h2 className="text-xl font-semibold">
-          {match.champion || "Nieznana postać"} <span className="tabular-nums">{match.kda}</span>
+          {match.champion || t("match.unknownChampion")} <span className="tabular-nums">{match.kda}</span>
         </h2>
         <p className="text-sm text-slate-400">{formatDate(match.created_at)}</p>
       </div>
@@ -81,7 +82,7 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
         <div>
           {videoFailed && (
             <p role="alert" className="mb-2 rounded-lg border border-death/50 bg-panel px-4 py-3 text-sm">
-              Nie można odtworzyć nagrania: {match.video_path}
+              {t("player.failed", { path: match.video_path })}
             </p>
           )}
           <video
@@ -114,14 +115,14 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
               className="button"
               onClick={() => setRange(placeEdge(range, "start", currentTime, duration))}
             >
-              Ustaw start tutaj
+              {t("player.setStart")}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => setRange(placeEdge(range, "end", currentTime, duration))}
             >
-              Ustaw koniec tutaj
+              {t("player.setEnd")}
             </button>
             <button
               type="button"
@@ -130,16 +131,16 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
               onClick={() => void exportSelection()}
             >
               {exporting
-                ? "Eksportowanie…"
-                : `Eksportuj klip (${formatDuration(range.end - range.start)})`}
+                ? t("player.exporting")
+                : t("player.export", { duration: formatDuration(range.end - range.start) })}
             </button>
           </div>
         </div>
         <aside className="rounded-lg border border-edge bg-panel p-3">
-          <h3 className="mb-2 font-medium">Okna akcji</h3>
+          <h3 className="mb-2 font-medium">{t("player.actions")}</h3>
           {windows.length === 0 && (
             <p className="text-sm text-slate-400">
-              Nie wykryto akcji w tym meczu. Fragment możesz zaznaczyć uchwytami na osi czasu.
+              {t("player.noActions")} {t("player.noActionsHint")}
             </p>
           )}
           <ul className="max-h-[70vh] space-y-2 overflow-y-auto">
@@ -163,7 +164,7 @@ export default function PlayerView({ match, onBack, onToast }: PlayerViewProps) 
                     {window.events.map((event) => (
                       <span key={event.id} className="mt-1 flex items-center gap-2 text-slate-300">
                         <span className={`size-2 shrink-0 rounded-full ${eventColor(event)}`} />
-                        <span className="min-w-0 flex-1 truncate">{event.label}</span>
+                        <span className="min-w-0 flex-1 truncate">{eventLabel(event)}</span>
                         <span className="text-slate-400 tabular-nums">
                           {formatDuration(event.time_sec)}
                         </span>

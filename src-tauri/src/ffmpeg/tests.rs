@@ -233,7 +233,9 @@ fn invalid_clip_requests_are_rejected() {
     ] {
         assert!(matches!(
             export_clip(input, 0.0, 1.0, output),
-            Err(FfmpegError::Failed(_))
+            Err(FfmpegError::Failed(_)
+                | FfmpegError::SourceUnreadable { .. }
+                | FfmpegError::OutputIsSource)
         ));
     }
     assert_eq!(fs::read_to_string(&source).unwrap(), "to nie jest wideo");

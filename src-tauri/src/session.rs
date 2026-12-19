@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 
+use crate::error::ErrorInfo;
 use crate::ffmpeg::{self, FfmpegError, Recorder};
 use crate::library::{self, LibraryError, MatchFiles};
 use crate::models::{AppConfig, ClipWindow, EventType, GameEvent, MatchMetadata};
@@ -25,7 +26,7 @@ impl Recording for Recorder {
 
 #[derive(Debug)]
 pub enum SessionError {
-    Config(String),
+    Config(ErrorInfo),
     Ffmpeg(FfmpegError),
     Library(LibraryError),
 }
@@ -33,7 +34,7 @@ pub enum SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Config(message) => f.write_str(message),
+            Self::Config(info) => info.fmt(f),
             Self::Ffmpeg(source) => source.fmt(f),
             Self::Library(source) => source.fmt(f),
         }
@@ -87,7 +88,7 @@ struct ActiveRecording<R> {
 /// Obsługuje mecze, dopóki istnieje nadawca `signals`. Blokuje wątek.
 pub fn run<R: Recording>(
     mut signals: mpsc::Receiver<MatchSignal>,
-    load_config: impl Fn() -> Result<AppConfig, String>,
+    load_config: impl Fn() -> Result<AppConfig, ErrorInfo>,
     start_recorder: impl Fn(&AppConfig, &Path) -> Result<R, FfmpegError>,
     notify: impl Fn(SessionEvent),
 ) {
@@ -114,7 +115,7 @@ pub fn run<R: Recording>(
 fn begin<R: Recording>(
     champion: &str,
     game_time: f64,
-    load_config: impl Fn() -> Result<AppConfig, String>,
+    load_config: impl Fn() -> Result<AppConfig, ErrorInfo>,
     start_recorder: impl Fn(&AppConfig, &Path) -> Result<R, FfmpegError>,
 ) -> Result<ActiveRecording<R>, SessionError> {
     let signalled = Instant::now();

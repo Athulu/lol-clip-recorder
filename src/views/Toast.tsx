@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { t } from "../i18n";
 
 const VISIBLE_MS = 6000;
 
@@ -28,7 +29,7 @@ export default function Toast({ toast, onClose }: ToastProps) {
         >
           <span className="min-w-0 break-words">{toast.text}</span>
           <button type="button" className="button shrink-0" onClick={onClose}>
-            Zamknij
+            {t("close")}
           </button>
         </div>
       )}

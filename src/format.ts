@@ -1,10 +1,12 @@
-const dateFormat = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeStyle: "short" });
-const plural = new Intl.PluralRules("pl-PL");
+import { isTextKey, locale, t } from "./i18n.ts";
 
 /** Data ISO 8601 (UTC) w strefie czasowej komputera. */
 export function formatDate(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(
+    date,
+  );
 }
 
 /** `MM:SS`, a od godziny `H:MM:SS`. */
@@ -17,13 +19,17 @@ export function formatDuration(seconds: number): string {
 }
 
 export function formatWindowCount(count: number): string {
-  const forms: Partial<Record<Intl.LDMLPluralRule, string>> = {
-    one: "okno akcji",
-    few: "okna akcji",
-  };
-  return `${count} ${forms[plural.select(count)] ?? "okien akcji"}`;
+  const form = new Intl.PluralRules(locale()).select(count);
+  return t(`windows.${form === "one" || form === "few" ? form : "other"}`, { count });
 }
 
+/** Tłumaczy `ErrorInfo` z backendu; inne błędy pokazuje bez zmian. */
 export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const { code, params } = error as { code: string; params?: Record<string, string> };
+    const key = `error.${code}`;
+    return isTextKey(key) ? t(key, params) : code;
+  }
+  return String(error);
 }

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { getConfig, listAudioDevices, saveConfig } from "../backend";
 import { errorText } from "../format";
+import { t } from "../i18n";
 import {
   DEFAULT_CONFIG,
   MAX_SECONDS,
@@ -9,7 +10,7 @@ import {
   isValidSeconds,
   withCurrent,
 } from "../settings";
-import type { AppConfig } from "../types";
+import type { AppConfig, Language } from "../types";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
@@ -22,7 +23,13 @@ const DEFAULT_MIC = "default";
 
 type Status = { kind: "ok" | "error"; text: string };
 
-export default function SettingsView() {
+const LANGUAGES: Record<Language, string> = { pl: "Polski", en: "English" };
+
+interface SettingsViewProps {
+  onLanguage: (language: Language) => void;
+}
+
+export default function SettingsView({ onLanguage }: SettingsViewProps) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[] | null>(null);
@@ -47,24 +54,24 @@ export default function SettingsView() {
   if (!config) {
     return (
       <section className="mx-auto max-w-3xl">
-        <h2 className="mb-4 text-xl font-semibold">Ustawienia</h2>
+        <h2 className="mb-4 text-xl font-semibold">{t("settings.title")}</h2>
         {loadError ? (
           <div role="alert" className="rounded-lg border border-death/50 bg-panel p-4 text-sm">
             <p className="break-words">{loadError}</p>
             <p className="mt-2 text-slate-400">
-              Możesz zacząć od ustawień domyślnych. Plik zostanie zastąpiony dopiero po zapisaniu.
+              {t("settings.loadFailedHint")}
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" className="button" onClick={() => void load()}>
-                Spróbuj ponownie
+                {t("retry")}
               </button>
               <button type="button" className="button" onClick={() => setConfig(DEFAULT_CONFIG)}>
-                Użyj domyślnych
+                {t("settings.useDefaults")}
               </button>
             </div>
           </div>
         ) : (
-          <p className="text-slate-400">Wczytywanie…</p>
+          <p className="text-slate-400">{t("loading")}</p>
         )}
       </section>
     );
@@ -80,9 +87,10 @@ export default function SettingsView() {
     setStatus(null);
     try {
       await saveConfig(config);
+      onLanguage(config.language);
       // Backend uzupełnia pusty folder, więc formularz pokazuje to, co trafiło do pliku.
       await load();
-      setStatus({ kind: "ok", text: "Zapisano. Zmiany zadziałają od następnego meczu." });
+      setStatus({ kind: "ok", text: t("settings.saved") });
     } catch (err) {
       setStatus({ kind: "error", text: errorText(err) });
     } finally {
@@ -104,13 +112,13 @@ export default function SettingsView() {
     config.mic_device,
   );
   const microphoneLabel = (device: string) => {
-    if (device === DEFAULT_MIC) return "Domyślny mikrofon Windows";
-    return devices && !devices.includes(device) ? `${device} (niedostępny)` : device;
+    if (device === DEFAULT_MIC) return t("settings.micDefault");
+    return devices && !devices.includes(device) ? t("settings.micUnavailable", { name: device }) : device;
   };
 
   return (
     <section className="mx-auto max-w-3xl">
-      <h2 className="mb-4 text-xl font-semibold">Ustawienia</h2>
+      <h2 className="mb-4 text-xl font-semibold">{t("settings.title")}</h2>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -118,24 +126,34 @@ export default function SettingsView() {
         }}
       >
         <fieldset disabled={saving} className="space-y-4">
-          <Panel title="Obraz">
+          <Panel title={t("settings.app")}>
             <Select
-              label="Rozdzielczość"
+              label="Język / Language"
+              value={config.language}
+              options={Object.keys(LANGUAGES)}
+              optionLabel={(value) => LANGUAGES[value as Language]}
+              onChange={(language) => update({ language: language as Language })}
+            />
+          </Panel>
+
+          <Panel title={t("settings.video")}>
+            <Select
+              label={t("settings.resolution")}
               value={config.resolution}
               options={withCurrent(RESOLUTIONS, config.resolution)}
               optionLabel={(value) => value.replace("x", " × ")}
               onChange={(resolution) => update({ resolution })}
             />
             <Select
-              label="Klatki na sekundę"
+              label={t("settings.fps")}
               value={String(config.fps)}
               options={withCurrent(FRAME_RATES, config.fps).map(String)}
               optionLabel={(value) => `${value} FPS`}
               onChange={(fps) => update({ fps: Number(fps) })}
             />
             <Select
-              label="Enkoder"
-              hint="Wybierz producenta karty graficznej, która ma kodować obraz."
+              label={t("settings.encoder")}
+              hint={t("settings.encoderHint")}
               value={config.encoder}
               options={withCurrent(Object.keys(ENCODERS), config.encoder)}
               optionLabel={(value) => ENCODERS[value] ?? value}
@@ -143,21 +161,21 @@ export default function SettingsView() {
             />
           </Panel>
 
-          <Panel title="Dźwięk">
+          <Panel title={t("settings.audio")}>
             <Toggle
-              label="Nagrywaj dźwięk systemowy"
+              label={t("settings.audioSystem")}
               checked={config.audio_system}
               onChange={(audio_system) => update({ audio_system })}
             />
             <Toggle
-              label="Nagrywaj mikrofon"
-              hint="Trafia na osobną ścieżkę dźwiękową."
+              label={t("settings.audioMic")}
+              hint={t("settings.audioMicHint")}
               checked={config.audio_mic}
               onChange={(audio_mic) => update({ audio_mic })}
             />
             <Select
-              label="Mikrofon"
-              hint={devicesError ? `Nie udało się pobrać listy: ${devicesError}` : undefined}
+              label={t("settings.mic")}
+              hint={devicesError ? t("settings.micListFailed", { error: devicesError }) : undefined}
               disabled={!config.audio_mic}
               value={config.mic_device}
               options={microphones}
@@ -166,34 +184,34 @@ export default function SettingsView() {
             />
           </Panel>
 
-          <Panel title="Wykrywanie akcji">
+          <Panel title={t("settings.detection")}>
             {secondsField(
               "seconds_before",
-              "Sekundy przed akcją",
-              "Tyle przed pierwszą akcją zaczyna się okno.",
+              t("settings.before"),
+              t("settings.beforeHint"),
             )}
             {secondsField(
               "seconds_after",
-              "Sekundy po akcji",
-              "Tyle po ostatniej akcji kończy się okno.",
+              t("settings.after"),
+              t("settings.afterHint"),
             )}
             {secondsField(
               "merge_window",
-              "Łączenie akcji (sekundy)",
-              "Akcja w tym czasie po końcu okna wydłuża je, zamiast tworzyć nowe.",
+              t("settings.merge"),
+              t("settings.mergeHint"),
             )}
             <Toggle
-              label="Śledź użycie ulta"
-              hint="Działa tylko wtedy, gdy gra udostępnia czas odnowienia ulta."
+              label={t("settings.ultimates")}
+              hint={t("settings.ultimatesHint")}
               checked={config.track_ultimates}
               onChange={(track_ultimates) => update({ track_ultimates })}
             />
           </Panel>
 
-          <Panel title="Zapis">
+          <Panel title={t("settings.storage")}>
             <Field
-              label="Folder nagrań"
-              hint="Pełna ścieżka. Puste pole oznacza folder domyślny. Po zmianie historia pokazuje mecze z nowego folderu, a stare nagrania zostają na miejscu."
+              label={t("settings.folder")}
+              hint={t("settings.folderHint")}
             >
               {(id) => (
                 <input
@@ -214,7 +232,7 @@ export default function SettingsView() {
               disabled={!isValidConfig(config)}
               className="button shrink-0 border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
             >
-              {saving ? "Zapisywanie…" : "Zapisz ustawienia"}
+              {saving ? t("settings.saving") : t("settings.save")}
             </button>
             <p
               role="status"
@@ -301,7 +319,7 @@ interface SecondsInputProps {
 function SecondsInput({ label, hint, value, onChange }: SecondsInputProps) {
   const valid = isValidSeconds(value);
   return (
-    <Field label={label} hint={valid ? hint : `Podaj liczbę całkowitą od 0 do ${MAX_SECONDS}.`}>
+    <Field label={label} hint={valid ? hint : t("settings.range", { min: 0, max: MAX_SECONDS })}>
       {(id) => (
         <input
           id={id}

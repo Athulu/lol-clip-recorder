@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { deleteMatch, fileUrl, listMatches, onMatchSaved } from "../backend";
 import { iconUrl, useChampionIndex } from "../championIcons";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../format";
+import { t } from "../i18n";
 import type { MatchMetadata } from "../types";
 
 interface HistoryViewProps {
@@ -40,7 +41,7 @@ export default function HistoryView({ onOpen }: HistoryViewProps) {
 
   return (
     <section>
-      <h2 className="mb-4 text-xl font-semibold">Historia meczów</h2>
+      <h2 className="mb-4 text-xl font-semibold">{t("history.title")}</h2>
       {error && (
         <div
           role="alert"
@@ -48,11 +49,11 @@ export default function HistoryView({ onOpen }: HistoryViewProps) {
         >
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" className="button shrink-0" onClick={() => void load()}>
-            Odśwież
+            {t("refresh")}
           </button>
         </div>
       )}
-      {matches === null && !error && <p className="text-slate-400">Wczytywanie…</p>}
+      {matches === null && !error && <p className="text-slate-400">{t("loading")}</p>}
       {matches?.length === 0 && <EmptyState />}
       {matches && matches.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
@@ -74,10 +75,9 @@ export default function HistoryView({ onOpen }: HistoryViewProps) {
 function EmptyState() {
   return (
     <div className="rounded-lg border border-dashed border-edge bg-panel px-6 py-16 text-center">
-      <p className="font-medium">Brak nagranych meczów</p>
+      <p className="font-medium">{t("history.empty")}</p>
       <p className="mt-2 text-sm text-slate-400">
-        Zostaw aplikację włączoną i zagraj w League of Legends. Nagranie ruszy samo, a mecz pojawi
-        się tutaj po zakończeniu.
+        {t("history.emptyHint")}
       </p>
     </div>
   );
@@ -109,7 +109,7 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
         type="button"
         onClick={onOpen}
         inert={confirming}
-        aria-label={`Otwórz mecz: ${match.champion}, ${date}`}
+        aria-label={t("match.open", { name: `${match.champion}, ${date}` })}
         className="block w-full cursor-pointer text-left"
       >
         <div className="relative aspect-video bg-background">
@@ -118,7 +118,7 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
             className="size-full object-cover"
             fallback={
               <span className="flex size-full items-center justify-center text-sm text-slate-400">
-                Brak miniaturki
+                {t("match.noThumbnail")}
               </span>
             }
           />
@@ -138,7 +138,7 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
           />
           <div className="min-w-0 flex-1">
             <div className="flex justify-between gap-2">
-              <span className="truncate font-medium">{match.champion || "Nieznana postać"}</span>
+              <span className="truncate font-medium">{match.champion || t("match.unknownChampion")}</span>
               <span className="shrink-0 tabular-nums">{match.kda}</span>
             </div>
             <p className="truncate text-sm text-slate-400">{date}</p>
@@ -149,14 +149,14 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
       {confirming ? (
         <div
           role="alertdialog"
-          aria-label="Potwierdzenie usunięcia meczu"
+          aria-label={t("match.confirmTitle")}
           className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background/95 p-4 text-center"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !deleting) setConfirming(false);
           }}
         >
           <p className="text-sm">
-            Usunąć nagranie tego meczu na zawsze? Wycięte z niego klipy zostaną.
+            {t("match.confirm")}
           </p>
           <div className="flex gap-2">
             <button
@@ -166,7 +166,7 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
               className="button"
               onClick={() => setConfirming(false)}
             >
-              Anuluj
+              {t("cancel")}
             </button>
             <button
               type="button"
@@ -174,7 +174,7 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
               className="button border-death text-red-300"
               onClick={() => void confirmDelete()}
             >
-              {deleting ? "Usuwanie…" : "Usuń"}
+              {deleting ? t("deleting") : t("delete")}
             </button>
           </div>
         </div>
@@ -182,10 +182,10 @@ function MatchCard({ match, icon, onOpen, onDelete }: MatchCardProps) {
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          aria-label={`Usuń mecz: ${match.champion}, ${date}`}
+          aria-label={t("match.delete", { name: `${match.champion}, ${date}` })}
           className="absolute top-2 right-2 cursor-pointer rounded bg-black/75 px-2 py-1 text-xs hover:bg-red-700"
         >
-          Usuń
+          {t("delete")}
         </button>
       )}
     </li>

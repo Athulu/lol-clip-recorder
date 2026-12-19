@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from "react";
 import { formatDuration } from "../format";
+import { eventLabel, t } from "../i18n";
 import {
   type ClipRange,
   type RangeEdge,
@@ -117,13 +118,13 @@ export default function Timeline({
         {events.map((event) => (
           <span
             key={event.id}
-            title={`${formatDuration(event.time_sec)} ${event.label}`}
+            title={`${formatDuration(event.time_sec)} ${eventLabel(event)}`}
             className={`absolute inset-y-2 w-1 -translate-x-1/2 rounded-full ${eventColor(event)}`}
             style={{ left: percent(event.time_sec) }}
           />
         ))}
         <Slider
-          label="Pozycja odtwarzania"
+          label={t("timeline.position")}
           value={currentTime}
           min={0}
           max={duration}
@@ -131,8 +132,8 @@ export default function Timeline({
           className="z-10 h-full w-0.5 -translate-x-1/2 bg-red-300"
           onStep={onSeek}
         />
-        {edgeHandle("start", "Start klipu")}
-        {edgeHandle("end", "Koniec klipu")}
+        {edgeHandle("start", t("timeline.start"))}
+        {edgeHandle("end", t("timeline.end"))}
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   seconds_after: 10,
   merge_window: 10,
   track_ultimates: true,
+  language: "pl",
 };
 
 export const MAX_SECONDS = 300;

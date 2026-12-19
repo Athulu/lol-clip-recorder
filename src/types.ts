@@ -12,6 +12,15 @@ export interface AppConfig {
   seconds_after: number;
   merge_window: number;
   track_ultimates: boolean;
+  language: Language;
+}
+
+export type Language = "pl" | "en";
+
+/** Błąd z backendu; tekst daje `errorText`. */
+export interface ErrorInfo {
+  code: string;
+  params: Record<string, string>;
 }
 
 export type EventType =

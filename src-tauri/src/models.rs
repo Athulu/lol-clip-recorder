@@ -18,6 +18,17 @@ pub struct AppConfig {
     pub seconds_after: u64,
     pub merge_window: u64,
     pub track_ultimates: bool,
+    pub language: Language,
+}
+
+/// Język interfejsu. Nazwy plików i folderów od niego nie zależą.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "pl")]
+    Polish,
+    #[serde(rename = "en")]
+    English,
 }
 
 impl Default for AppConfig {
@@ -34,6 +45,7 @@ impl Default for AppConfig {
             seconds_after: 10,
             merge_window: 10,
             track_ultimates: true,
+            language: Language::Polish,
         }
     }
 }
@@ -132,6 +144,7 @@ mod tests {
             seconds_after: 5,
             merge_window: 3,
             track_ultimates: false,
+            language: Language::English,
         });
     }
 
@@ -150,7 +163,8 @@ mod tests {
                 "seconds_before": 15,
                 "seconds_after": 10,
                 "merge_window": 10,
-                "track_ultimates": true
+                "track_ultimates": true,
+                "language": "pl"
             })
         );
     }

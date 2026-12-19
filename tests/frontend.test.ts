@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { buildIndex, iconUrl } from "../src/championIcons.ts";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../src/format.ts";
+import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
 import { DEFAULT_CONFIG, isValidConfig, withCurrent } from "../src/settings.ts";
 import {
   dragEdge,
@@ -30,6 +32,40 @@ test("odmiana liczby okien akcji", () => {
     "12 okien akcji",
     "22 okna akcji",
   ]);
+});
+
+test("angielski zmienia teksty, liczbę mnogą, daty i błędy", () => {
+  setLanguage("en");
+  try {
+    assert.deepEqual([0, 1, 2].map(formatWindowCount), [
+      "0 action windows",
+      "1 action window",
+      "2 action windows",
+    ]);
+    assert.match(formatDate("2026-12-19T12:00:00Z"), /Dec/);
+    assert.equal(eventLabel({ event_type: "Assist", stolen: false }), "Assist");
+    assert.equal(eventLabel({ event_type: "BaronKill", stolen: true }), "Baron steal!");
+    const error = { code: "match_not_found", params: { id: "7" } };
+    assert.equal(errorText(error), "The recording of match 7 was not found");
+  } finally {
+    setLanguage("pl");
+  }
+  assert.equal(eventLabel({ event_type: "Assist", stolen: false }), "Asysta");
+  assert.equal(t("error.invalid_id"), "Niepoprawny identyfikator meczu: {id}");
+});
+
+test("każdy kod błędu z backendu ma tłumaczenie", () => {
+  const backend = new URL("../src-tauri/src/", import.meta.url);
+  const codes = readdirSync(backend)
+    .filter((file) => file.endsWith(".rs"))
+    .flatMap((file) => {
+      const source = readFileSync(new URL(file, backend), "utf8");
+      return [...source.matchAll(/(?:ErrorInfo|Self)::new\(\s*"([a-z_]+)"/g)];
+    })
+    .map((match) => match[1]);
+  assert.ok(codes.length > 20);
+  assert.deepEqual(codes.filter((code) => !isTextKey(`error.${code}`)), []);
+  assert.equal(errorText({ code: "nowy_kod", params: {} }), "nowy_kod");
 });
 
 test("niepoprawna data i błąd są pokazywane bez wyjątku", () => {
