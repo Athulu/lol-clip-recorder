@@ -8,7 +8,7 @@ Dokument uzupełnia `SPEC.md` i `SPEC-v2.md`. Zmiany dotyczą tylko wyglądu apl
 
 | Prośba | Rozwiązanie | Sekcja |
 | --- | --- | --- |
-| Własny wygląd odtwarzacza bez przeszkadzających kontrolek | Wbudowane kontrolki znikają, zastępują je dwie ikony i krótko migająca ikona start/stop | 2 |
+| Własny wygląd odtwarzacza bez przeszkadzających kontrolek | Wbudowane kontrolki zastępują cienki pasek przewijania i dwie ikony, widoczne tylko z kursorem na filmie, oraz krótko migająca ikona start/stop | 2 |
 | Czas widoczny w dwóch miejscach | Zostaje tylko czas pod filmem | 2.1 |
 | Pasek przewijania wchodzi na kafelki | Stały odstęp między kafelkami a paskiem | 3 |
 | Nowa ikona | Ikona z załączonego wycinka, odtworzona ostro we wszystkich rozmiarach | 4 |
@@ -19,32 +19,38 @@ Ten sam odtwarzacz działa w widoku meczu i w widoku „Moich klipów”.
 
 ### 2.1. Co widać na filmie
 
-| Stan | Kursor poza filmem | Kursor na filmie |
-| --- | --- | --- |
-| Film zatrzymany | nic | głośność i pełny ekran w prawym dolnym rogu |
-| Film odtwarzany | nic | nic |
+| Kursor | Co widać |
+| --- | --- |
+| Poza filmem | sam film |
+| Na filmie | pasek przewijania, głośność i pełny ekran |
 
-- **Start i stop:** kliknięcie w dowolne miejsce filmu. Na środku miga wtedy ikona: trójkąt po starcie, dwie kreski po zatrzymaniu. Cały błysk trwa około 0,4 s, a ikona nie blokuje kliknięć.
+- Zasada jest taka sama przy odtwarzaniu i przy zatrzymanym filmie.
+- **Znikanie:** gdy kursor zjedzie z filmu, wszystko znika natychmiast, bez animacji. Wyjątkiem jest trwające przeciąganie paska lub suwaka głośności: wtedy kontrolki zostają do puszczenia przycisku myszy.
+- **Start i stop:** kliknięcie w dowolne miejsce filmu poza kontrolkami. Na środku miga wtedy ikona: trójkąt po starcie, dwie kreski po zatrzymaniu. Cały błysk trwa około 0,4 s, a ikona nie blokuje kliknięć.
 - Ikona miga tylko po Twoim kliknięciu lub naciśnięciu spacji. Nie miga, gdy aplikacja sama zatrzymuje film, np. przy przeciąganiu uchwytu na osi czasu.
-- **Znikanie:** ikony głośności i pełnego ekranu znikają natychmiast, bez animacji, gdy kursor zjedzie z filmu albo film ruszy. Gdy zatrzymasz film z kursorem nad nim, pojawiają się od razu.
 - **Znika na stałe:** przycisk start w rogu, czas na filmie, ciemny gradient i menu z trzema kropkami. Razem z menu znikają zmiana prędkości i obraz w obrazie.
 - Czas zostaje w jednym miejscu: pod filmem, po lewej.
 
-### 2.2. Głośność
+### 2.2. Wygląd kontrolek
+
+Mają jak najmniej zasłaniać, ale być łatwe do trafienia, więc obszar klikalny jest większy niż to, co widać.
+
+- Wszystko mieści się w jednym rzędzie przy dolnej krawędzi: pasek od lewej, a w prawym rogu głośność i pełny ekran.
+- **Pasek:** widoczna linia ma 3 piksele, a reaguje obszar o wysokości 20 pikseli. Po najechaniu na ten obszar linia rośnie do 6 pikseli, pojawia się uchwyt, a nad kursorem wskazywany czas. Można kliknąć dowolne miejsce albo przeciągać.
+- **Ikony:** białe, 20 pikseli, z cienkim cieniem zamiast tła, żeby były czytelne na jasnym obrazie. Każda reaguje w polu 36 × 36 pikseli.
+- Kliknięcie w kontrolki nigdy nie zatrzymuje ani nie uruchamia filmu.
+- W widoku meczu oś czasu z akcjami pod filmem zostaje bez zmian. Pasek na filmie służy tylko do przewijania.
+
+### 2.3. Głośność
 
 - Kliknięcie ikony wycisza i przywraca dźwięk. Po najechaniu na ikonę obok niej wysuwa się suwak głośności.
 - Aplikacja pamięta głośność i wyciszenie między filmami i po ponownym uruchomieniu.
-- Podczas odtwarzania ikon nie widać, więc głośność można wtedy zmienić klawiszami z sekcji 2.5.
 
-### 2.3. Pełny ekran
+### 2.4. Pełny ekran i widok klipu
 
-- Włącza go ikona w rogu albo klawisz `F`. Wyłącza go ta sama ikona, `F` albo `Esc`.
-- Na pełnym ekranie nie da się zjechać kursorem z filmu, więc ikony i kursor znikają po 2 sekundach bez ruchu myszą. Przy odtwarzaniu ikony nie pojawiają się wcale.
-- Pod filmem nie ma wtedy osi czasu. **Propozycja:** gdy film jest zatrzymany i ruszysz myszą, na dole pojawia się też cienki pasek przewijania z czasem. Znika na tych samych zasadach co ikony.
-
-### 2.4. Widok klipu
-
-W „Moich klipach” przewijanie działa dziś tylko na wbudowanym pasku, który znika. Pod filmem pojawi się więc cienki pasek przewijania i czas, w tym samym miejscu co w widoku meczu. Nie zasłania obrazu i jest widoczny zawsze.
+- Pełny ekran włącza ikona w rogu albo klawisz `F`. Wyłącza go ta sama ikona, `F` albo `Esc`.
+- Na pełnym ekranie nie da się zjechać kursorem z filmu, więc kontrolki i kursor znikają po 2 sekundach bez ruchu myszą i wracają po jej poruszeniu. Obok paska widać wtedy czas, bo tego spod filmu nie ma na ekranie.
+- W „Moich klipach” działają te same kontrolki, a czas jest pod filmem, tak jak w widoku meczu.
 
 ### 2.5. Klawiatura
 
@@ -79,7 +85,7 @@ Skróty nie działają, gdy zaznaczony jest przycisk, suwak lub uchwyt osi czasu
 
 ## 5. Zmiany w kodzie
 
-- Nowy komponent odtwarzacza z filmem, ikonami i obsługą klawiatury, używany w `PlayerView` i `ClipView`. Oś czasu, uchwyty i eksport działają jak dotąd.
+- Nowy komponent odtwarzacza z filmem, paskiem przewijania, ikonami i obsługą klawiatury, używany w `PlayerView` i `ClipView`. Oś czasu, uchwyty i eksport działają jak dotąd.
 - Głośność jest zapisywana w pamięci interfejsu (`localStorage`). `config.json`, modele danych i komendy backendu się nie zmieniają.
 - Z `src/index.css` znikają reguły ukrywające wbudowaną oś czasu.
 - Nowe pliki w `src-tauri/icons` powstają z `ikona.svg`.
@@ -90,7 +96,7 @@ Każdy etap kończy się testami (`cargo test`, `npm test`, `npm run build`) i c
 
 | Etap | Zakres | Sprawdzenie |
 | --- | --- | --- |
-| 14 | Własny odtwarzacz w widoku meczu i klipu | Testy widoczności ikon i skrótów, próba w oknie aplikacji: start, stop, najechanie, zjechanie, pełny ekran |
+| 14 | Własny odtwarzacz w widoku meczu i klipu | Testy widoczności kontrolek i skrótów, próba w oknie aplikacji: start, stop, najechanie, zjechanie, przewijanie, pełny ekran |
 | 15 | Pasek przewijania i wysokość panelu | Zrzuty okna 960 × 600, 1280 × 800 i zmaksymalizowanego, z krótką i długą listą |
 | 16 | Ikona i instalator 0.3.0 | Ikona w oknie, na pasku zadań i w instalatorze |
 
@@ -98,6 +104,6 @@ Każdy etap kończy się testami (`cargo test`, `npm test`, `npm run build`) i c
 
 Propozycje są już wpisane w specyfikację. Wystarczy wskazać te, które mają być inne.
 
-1. **Przewijanie na pełnym ekranie.** Propozycja: cienki pasek z czasem, tylko przy zatrzymanym filmie. Bez niego zostają same strzałki.
+1. **Pełny ekran.** Propozycja: kontrolki znikają po 2 sekundach bez ruchu myszą, bo nie da się z niego zjechać kursorem.
 2. **Zmiana prędkości i obraz w obrazie.** Propozycja: znikają razem z menu.
 3. **Najmniejsza ikona.** Propozycja: w rozmiarach 16 i 24 pikseli bez miecza.
