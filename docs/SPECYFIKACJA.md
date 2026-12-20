@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.2.0 (jeszcze niewydana; ostatnia wydana to 1.1.2) |
+| Opisuje wersję | 1.2.0 |
 | Ostatnia zmiana | 2026-12-20 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
@@ -281,8 +281,8 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
-| 1.2.0 | niewydana | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
-| 1.2.0 | niewydana | Aktualizacja z ustawień. Powstała ta specyfikacja | APL-4 do APL-7 |
+| 1.2.0 | 2026-12-20 | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
+| 1.2.0 | 2026-12-20 | Aktualizacja z ustawień. Powstała ta specyfikacja | APL-4 do APL-7 |
 | 1.1.2 | 2026-12-20 | Dźwięk zgodny z obrazem | DZW-7, DZW-8 |
 | 1.1.1 | 2026-12-20 | Głos z mikrofonu słychać razem z grą | DZW-2 |
 | 1.1.0 | 2026-12-20 | Automatyczny enkoder i nagrywanie bez RAM | NAG-4 do NAG-8 |
