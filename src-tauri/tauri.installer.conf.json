@@ -3,7 +3,12 @@
   "bundle": {
     "resources": { "ffmpeg/": "ffmpeg/" },
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["Polish"] }
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Polish"],
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
     }
   }
 }
