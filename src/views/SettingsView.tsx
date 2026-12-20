@@ -1,8 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { getConfig, listAudioDevices, saveConfig } from "../backend";
+import {
+  getConfig,
+  getEncoders,
+  listAudioDevices,
+  onEncodersChanged,
+  saveConfig,
+} from "../backend";
 import { errorText } from "../format";
 import { locale, t } from "../i18n";
 import {
+  AUTO_ENCODER,
   DEFAULT_CONFIG,
   KEEP_GROUPS,
   type KeepGroup,
@@ -11,6 +18,8 @@ import {
   MIN_REPLAY_SECONDS,
   QUALITIES,
   type SecondsField,
+  encoderName,
+  encoderOptions,
   hourSize,
   isValidReplaySeconds,
   isValidSeconds,
@@ -19,21 +28,13 @@ import {
   validChange,
   withCurrent,
 } from "../settings";
-import type { AppConfig, Language, Quality, RecordingMode } from "../types";
+import type { AppConfig, EncoderInfo, Language, Quality, RecordingMode } from "../types";
 import HotkeyInput from "./HotkeyInput";
 import Icon from "./Icon";
 import type { ToastMessage } from "./Toast";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
-const ENCODERS: Record<string, string> = {
-  h264_nvenc: "NVIDIA (NVENC)",
-  h264_amf: "AMD (AMF)",
-  h264_qsv: "Intel (Quick Sync)",
-  hevc_nvenc: "NVIDIA (NVENC), HEVC",
-  hevc_amf: "AMD (AMF), HEVC",
-  hevc_qsv: "Intel (Quick Sync), HEVC",
-};
 const DEFAULT_MIC = "default";
 
 const LANGUAGES: Record<Language, string> = { pl: "Polski", en: "English" };
@@ -49,6 +50,7 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
   const [loadError, setLoadError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[] | null>(null);
   const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [encoders, setEncoders] = useState<EncoderInfo>({ available: [], automatic: null });
   const saved = useRef<AppConfig>(DEFAULT_CONFIG);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -68,6 +70,15 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
     listAudioDevices().then(setDevices, (err) => setDevicesError(errorText(err)));
   }, [load]);
 
+  // Automatyczny wybór zależy od rozdzielczości, więc po jej zapisaniu jest czytany ponownie.
+  const loadEncoders = useCallback(() => {
+    getEncoders().then(setEncoders, (err) => console.error(err));
+  }, []);
+  useEffect(() => {
+    loadEncoders();
+    return onEncodersChanged(loadEncoders);
+  }, [loadEncoders]);
+
   // Cofnięcie po wyjściu z tego widoku nie odświeżyłoby formularza.
   useEffect(() => () => onToast(null), [onToast]);
 
@@ -78,6 +89,7 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
       try {
         await saveConfig(next);
         saved.current = next;
+        loadEncoders();
         return true;
       } catch (err) {
         onToast({ kind: "error", text: errorText(err) });
@@ -231,8 +243,12 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
             <Select
               label={t("settings.encoder")}
               value={config.encoder}
-              options={withCurrent(Object.keys(ENCODERS), config.encoder)}
-              optionLabel={(value) => ENCODERS[value] ?? value}
+              options={encoderOptions(encoders.available, config.encoder)}
+              optionLabel={(value) => {
+                if (value !== AUTO_ENCODER) return encoderName(value);
+                const name = encoders.automatic && encoderName(encoders.automatic);
+                return name ? t("settings.encoderAutoNamed", { name }) : t("settings.encoderAuto");
+              }}
               onChange={(encoder) => update({ encoder })}
             />
           </Panel>

@@ -91,8 +91,12 @@ pub fn load_or_create(path: &Path, default_output_dir: &Path) -> Result<AppConfi
     let outdated = config.version < CONFIG_VERSION;
     if outdated {
         // Dawny domyślny klawisz. Wybrany ponownie po tej zmianie już zostaje.
-        if config.replay_hotkey == "F3" {
+        if config.version < 1 && config.replay_hotkey == "F3" {
             config.replay_hotkey = AppConfig::default().replay_hotkey;
+        }
+        // Dawny domyślny enkoder, który bez karty NVIDIA nie działał.
+        if config.version < 2 && config.encoder == "h264_nvenc" {
+            config.encoder = AppConfig::default().encoder;
         }
         config.version = CONFIG_VERSION;
     }
@@ -208,6 +212,21 @@ mod tests {
             fs::write(&path, text).unwrap();
             assert_eq!(load(&path).unwrap().replay_hotkey, expected);
             assert_eq!(load(&path).unwrap().replay_hotkey, expected);
+        }
+    }
+
+    #[test]
+    fn old_default_encoder_becomes_automatic_once() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        for (text, expected) in [
+            (r#"{ "version": 1, "encoder": "h264_nvenc" }"#, "auto"),
+            (r#"{ "version": 1, "encoder": "h264_amf" }"#, "h264_amf"),
+            (r#"{ "version": 2, "encoder": "h264_nvenc" }"#, "h264_nvenc"),
+        ] {
+            fs::write(&path, text).unwrap();
+            assert_eq!(load(&path).unwrap().encoder, expected);
+            assert_eq!(load(&path).unwrap().encoder, expected);
         }
     }
 

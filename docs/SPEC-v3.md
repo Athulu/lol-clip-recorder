@@ -122,3 +122,15 @@ Zgłoszone przez użytkownika po próbie wersji 0.3.0. W razie różnic ta sekcj
 - Listy wyboru mają wygląd aplikacji.
 - Ustawienia nie mają opisów pod polami, zostają tylko komunikaty o błędach. Rozmiar przy jakości jest podany w GB/h.
 - Nowa instalacja zaczyna od trybu „Tylko akcje” i języka angielskiego. Istniejący `config.json` bez tych pól zostaje przy pełnym nagraniu i polskim.
+
+## 9. Automatyczny wybór enkodera (wersja 1.1.0)
+
+W razie różnic ta sekcja jest ważniejsza niż `SPEC.md` i `SPEC-v2.md`.
+
+- **Ustawienie:** `encoder` ma domyślnie wartość `auto`. `CONFIG_VERSION = 2` zamienia raz dawne domyślne `h264_nvenc` na `auto`; inne wybory zostają.
+- **Próby** (`src-tauri/src/encoders.rs`) idą w tle przy pierwszym uruchomieniu i po zmianie karty, sterownika lub wersji aplikacji. Najpierw każdy enkoder koduje obraz testowy, potem przez 4 s nagrywany jest ekran, bez zapisu na dysk. Mecz przerywa próby, a przy wyłączonym ekranie są one odkładane.
+- **Wynik** trafia do `encoders.json` obok `config.json`.
+- **Nagrywanie bez RAM** działa tylko w rozdzielczości ekranu. W innych przypadkach, i gdy metoda nie ruszy, nagrywa dotychczasowa droga przez RAM. Metoda, która przerwie nagranie w trakcie meczu, jest wyłączana na następne.
+- **Kolejność wyboru:** bez RAM na AMD, Intelu, NVIDII, a potem przez RAM na NVIDII, Intelu, AMD. Układ zintegrowany jest pierwszy, aby karta NVIDIA została dla gry. Automat używa tylko H.264.
+- **Lista w ustawieniach** zawiera „Automatycznie” z nazwą wybranego enkodera, działające enkodery i obecnie wybrany.
+- **Wydawanie:** wypchnięcie znacznika `v*` uruchamia `.github/workflows/release.yml`, który buduje instalator i publikuje release z opisem z `docs/release-notes.md`.

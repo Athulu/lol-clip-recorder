@@ -107,6 +107,73 @@ fn record_args_follow_resolution_fps_and_encoder() {
 }
 
 #[test]
+fn direct_capture_skips_ram() {
+    let direct_args = |encoder: &str, capture: Capture| -> Vec<String> {
+        build_capture_args(&config(), encoder, capture, Path::new("match_1.mkv"))
+            .unwrap()
+            .into_iter()
+            .map(|arg| arg.into_string().unwrap())
+            .collect()
+    };
+    for (encoder, capture) in [
+        ("h264_amf", Capture::Amf),
+        ("h264_qsv", Capture::Qsv),
+        ("hevc_nvenc", Capture::Nvenc),
+        ("h264_nvenc", Capture::NvencOtherScreen),
+    ] {
+        assert!(Capture::direct_for(encoder).contains(&capture));
+        let args = direct_args(encoder, capture);
+        assert!(has(&args, &["-c:v", encoder]));
+        assert!(!args.iter().any(|arg| arg.contains("hwdownload")));
+        assert!(!args.iter().any(|arg| arg == "-vf"));
+    }
+    let other_screen = direct_args("h264_nvenc", Capture::NvencOtherScreen);
+    assert!(has(&other_screen, &["-map", "[v]"]));
+    assert!(has(&other_screen, &["-map", "1:a"]));
+}
+
+#[test]
+fn direct_capture_needs_native_resolution() {
+    let config = config();
+    assert!(Capture::Amf.supports(&config, Some((1920, 1080))));
+    assert!(!Capture::Amf.supports(&config, Some((2560, 1440))));
+    assert!(!Capture::Amf.supports(&config, None));
+    assert!(Capture::Ram.supports(&config, None));
+}
+
+#[test]
+fn slow_capture_is_recognized() {
+    let mut progress = Progress::default();
+    for line in ["frame=240", "fps=60.0", "drop_frames=3", "progress=end"] {
+        progress.read_line(line);
+    }
+    progress.elapsed = Duration::from_secs(4);
+    assert!(progress.keeps_up(240));
+    assert!(!Progress {
+        dropped: 60,
+        ..progress
+    }
+    .keeps_up(240));
+    assert!(!Progress {
+        frames: 100,
+        ..progress
+    }
+    .keeps_up(240));
+    let slow = Duration::from_secs(7);
+    assert!(!Progress {
+        elapsed: slow,
+        ..progress
+    }
+    .keeps_up(240));
+}
+
+#[test]
+fn unknown_encoder_fails_the_trial() {
+    assert_eq!(try_encoder("h264_brak", || false), Trial::Fails);
+    assert_eq!(try_encoder("libx264", || false), Trial::Works);
+}
+
+#[test]
 fn quality_sets_bitrate_for_any_resolution() {
     for (quality, resolution, bitrate) in [
         (Quality::High, "1920x1080", "12441k"),

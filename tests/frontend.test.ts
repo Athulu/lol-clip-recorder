@@ -6,6 +6,7 @@ import { errorText, formatDate, formatDuration, formatWindowCount } from "../src
 import { hotkeyFrom, hotkeyLabel } from "../src/hotkey.ts";
 import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
 import {
+  AUTO_ENCODER,
   DEFAULT_CONFIG,
   KEEP_GROUPS,
   hourSize,
@@ -13,6 +14,7 @@ import {
   toggleGroup,
   validChange,
   withCurrent,
+  encoderOptions,
 } from "../src/settings.ts";
 import {
   DEFAULT_VOLUME,
@@ -336,4 +338,10 @@ test("kolory markerów zgodne ze SPEC", () => {
     assert.equal(color(type), "bg-objective");
     assert.equal(color(type, true), "bg-kill");
   }
+});
+
+test("lista enkoderów zawiera tylko działające i obecnie wybrany", () => {
+  assert.deepEqual(encoderOptions(["h264_amf"], AUTO_ENCODER), [AUTO_ENCODER, "h264_amf"]);
+  assert.deepEqual(encoderOptions(["h264_amf"], "h264_qsv"), [AUTO_ENCODER, "h264_amf", "h264_qsv"]);
+  assert.equal(encoderOptions([], AUTO_ENCODER).length, 7);
 });

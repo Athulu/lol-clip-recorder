@@ -74,3 +74,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Własny odtwarzacz**
   - **Ryzyko:** zasady sprawdzono z symulowaną myszą i klawiaturą. Dźwięku nikt nie odsłuchał.
   - **Jak sprawdzić:** najedź na film i zjedź z niego, także podczas odtwarzania. Zmień głośność, uruchom aplikację ponownie i sprawdź, czy ją pamięta. Włącz pełny ekran i nie ruszaj myszą przez 2 sekundy.
+- [ ] **Nagrywanie bez RAM w meczu (1.1.0)**
+  - **Ryzyko:** próby widzą tylko pulpit, a nie obraz z gry. Intel i komputery z jedną kartą nie były sprawdzone.
+  - **Jak sprawdzić:** nagraj mecz z enkoderem „Automatycznie”, w trakcie przełącz się z gry i wróć. Obejrzyj płynność, kursor i zgodność dźwięku z obrazem.

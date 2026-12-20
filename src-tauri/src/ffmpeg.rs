@@ -14,6 +14,8 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+
 use crate::job;
 use crate::models::{AppConfig, Quality};
 use crate::system_audio::{self, SystemAudio};
@@ -26,10 +28,14 @@ pub const SUPPORTED_ENCODERS: [&str; 6] = [
     "hevc_amf",
     "hevc_qsv",
 ];
+/// Wartość `encoder`, przy której metodę nagrywania dobiera moduł `encoders`.
+pub const AUTO_ENCODER: &str = "auto";
 /// Wartość `mic_device` oznaczająca domyślny mikrofon Windows.
 pub const DEFAULT_MIC: &str = "default";
 
 const START_TIMEOUT: Duration = Duration::from_secs(15);
+/// Krócej niż zwykle, bo po nieudanym starcie czeka jeszcze metoda zapasowa.
+const DIRECT_START_TIMEOUT: Duration = Duration::from_secs(8);
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 const WAIT_INTERVAL: Duration = Duration::from_millis(50);
 /// Tyle ostatnich linii stderr trafia do komunikatu o błędzie.
@@ -60,6 +66,46 @@ pub enum FfmpegError {
     /// ffmpeg nie odpowiedział w wyznaczonym czasie i został zamknięty.
     StartTimeout,
     StopTimeout,
+}
+
+/// Droga klatek z ekranu do enkodera. Wszystkie poza `Ram` omijają pamięć RAM, ale działają
+/// tylko na części komputerów, co sprawdza moduł `encoders`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Capture {
+    /// Działa z każdym enkoderem, także gdy ekran obsługuje inna karta niż ta, która koduje.
+    Ram,
+    /// Ekran na karcie AMD.
+    Amf,
+    /// Ekran na karcie Intel.
+    Qsv,
+    /// Ekran na karcie NVIDIA.
+    Nvenc,
+    /// Ekran na innej karcie niż NVIDIA, która koduje.
+    NvencOtherScreen,
+}
+
+impl Capture {
+    /// Sposoby bez RAM dla enkodera, od najlżejszego.
+    pub fn direct_for(encoder: &str) -> &'static [Self] {
+        match encoder.rsplit_once('_') {
+            Some((_, "amf")) => &[Self::Amf],
+            Some((_, "qsv")) => &[Self::Qsv],
+            Some((_, "nvenc")) => &[Self::Nvenc, Self::NvencOtherScreen],
+            _ => &[],
+        }
+    }
+
+    /// Bez RAM obraz nie jest skalowany, więc ekran musi mieć rozdzielczość nagrania.
+    pub fn supports(self, config: &AppConfig, screen: Option<(u32, u32)>) -> bool {
+        self == Self::Ram || (screen.is_some() && parse_resolution(&config.resolution) == screen)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Method {
+    pub encoder: String,
+    pub capture: Capture,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,8 +219,23 @@ fn parse_resolution(resolution: &str) -> Option<(u32, u32)> {
 /// Ścieżka 1 to dźwięk systemowy, a 2 to mikrofon; wyłączone są pomijane. Dźwięk systemowy
 /// jest czytany z potoku, który obsługuje [`Recorder`]. `mic_device` musi być nazwą z
 /// [`list_audio_devices`]; wartość `default` zamienia na nią [`Recorder::start`].
+/// Enkoder `auto` oznacza tu pierwszy z [`SUPPORTED_ENCODERS`].
 pub fn build_record_args(
     config: &AppConfig,
+    output_path: &Path,
+) -> Result<Vec<OsString>, FfmpegError> {
+    let encoder = match config.encoder.as_str() {
+        AUTO_ENCODER => SUPPORTED_ENCODERS[0],
+        encoder => encoder,
+    };
+    build_capture_args(config, encoder, Capture::Ram, output_path)
+}
+
+/// Jak [`build_record_args`], ale ze wskazanym enkoderem i drogą klatek.
+fn build_capture_args(
+    config: &AppConfig,
+    encoder: &str,
+    capture: Capture,
     output_path: &Path,
 ) -> Result<Vec<OsString>, FfmpegError> {
     let (width, height) = parse_resolution(&config.resolution).ok_or_else(|| {
@@ -184,9 +245,9 @@ pub fn build_record_args(
     if !(1..=240).contains(&fps) {
         return Err(FfmpegError::InvalidConfig(InvalidSetting::Fps(fps)));
     }
-    if !SUPPORTED_ENCODERS.contains(&config.encoder.as_str()) {
+    if !SUPPORTED_ENCODERS.contains(&encoder) {
         return Err(FfmpegError::InvalidConfig(InvalidSetting::Encoder(
-            config.encoder.clone(),
+            encoder.to_string(),
         )));
     }
 
@@ -214,14 +275,19 @@ pub fn build_record_args(
         system_input = Some(inputs);
         inputs += 1;
     }
-    // Klatki przechodzą przez pamięć RAM, bo w laptopach z dwoma GPU ekran obsługuje zwykle
-    // inna karta niż ta, która koduje, i bezpośrednie przekazanie tekstury się nie udaje.
-    push(&["-f", "lavfi", "-i"]);
-    push(&[&format!(
-        "ddagrab=output_idx=0:framerate={fps},hwdownload,format=bgra"
-    )]);
-
-    push(&["-map", &format!("{inputs}:v")]);
+    let video = video_source(capture, (width, height), fps);
+    match &video.device {
+        // Źródło w grafie filtrów, bo tylko jemu ffmpeg przekazuje wskazaną kartę.
+        Some(device) => {
+            push(&["-init_hw_device", device, "-filter_hw_device", "gpu"]);
+            push(&["-filter_complex", &format!("{}[v]", video.graph)]);
+            push(&["-map", "[v]"]);
+        }
+        None => {
+            push(&["-f", "lavfi", "-i", &video.graph]);
+            push(&["-map", &format!("{inputs}:v")]);
+        }
+    }
     let mut track = 0;
     for (input, title) in [(system_input, "System"), (mic_input, "Mikrofon")] {
         let Some(input) = input else { continue };
@@ -231,11 +297,9 @@ pub fn build_record_args(
         track += 1;
     }
 
-    push(&["-vf"]);
-    push(&[&format!(
-        "scale={width}:{height}:force_original_aspect_ratio=decrease,\
-         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=nv12"
-    )]);
+    if let Some(filters) = &video.filters {
+        push(&["-vf", filters]);
+    }
     // Dziesięciotysięczne części bita na piksel. Dla 1080p60 to około 12, 8 i 6 Mb/s.
     let density = match config.quality {
         Quality::High => 1000,
@@ -244,8 +308,8 @@ pub fn build_record_args(
     };
     let pixels_per_second = u64::from(width) * u64::from(height) * u64::from(fps);
     let bitrate_k = pixels_per_second * density / 10_000_000;
-    push(&["-c:v", &config.encoder]);
-    if config.encoder == "hevc_nvenc" {
+    push(&["-c:v", encoder]);
+    if encoder == "hevc_nvenc" {
         // W pomiarze na nagraniach z gry dawał wyraźnie lepszy obraz niż preset domyślny.
         push(&["-preset", "p6"]);
     }
@@ -263,6 +327,41 @@ pub fn build_record_args(
     Ok(args)
 }
 
+struct VideoSource {
+    graph: String,
+    /// Karta, na której ma powstać obraz; `None` oznacza tę, która obsługuje ekran.
+    device: Option<&'static str>,
+    filters: Option<String>,
+}
+
+fn video_source(capture: Capture, (width, height): (u32, u32), fps: u32) -> VideoSource {
+    let source = |graph: String| VideoSource {
+        graph,
+        device: None,
+        filters: None,
+    };
+    match capture {
+        Capture::Ram => VideoSource {
+            filters: Some(format!(
+                "scale={width}:{height}:force_original_aspect_ratio=decrease,\
+                 pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=nv12"
+            )),
+            ..source(format!(
+                "ddagrab=output_idx=0:framerate={fps},hwdownload,format=bgra"
+            ))
+        },
+        Capture::Amf => source(format!("vsrc_amf=framerate={fps}")),
+        Capture::Qsv => source(format!(
+            "ddagrab=output_idx=0:framerate={fps},hwmap=derive_device=qsv,vpp_qsv=format=nv12"
+        )),
+        Capture::Nvenc => source(format!("ddagrab=output_idx=0:framerate={fps}")),
+        Capture::NvencOtherScreen => VideoSource {
+            device: Some("d3d11va=gpu,vendor_id=0x10de"),
+            ..source(format!("gfxcapture=monitor_idx=0:max_framerate={fps}"))
+        },
+    }
+}
+
 /// Trwające nagranie. Porzucenie bez [`Recorder::stop`] też bezpiecznie je kończy.
 pub struct Recorder {
     child: Child,
@@ -272,6 +371,7 @@ pub struct Recorder {
     _system_audio: Option<SystemAudio>,
     microphone: Option<String>,
     output_path: PathBuf,
+    method: Method,
 }
 
 impl Recorder {
@@ -280,6 +380,23 @@ impl Recorder {
     /// Brak wybranego mikrofonu nie przerywa nagrania: powstaje bez tej ścieżki, co pokazuje
     /// [`Recorder::microphone`]. Istniejący plik nie zostanie nadpisany.
     pub fn start(config: &AppConfig, output_path: &Path) -> Result<Self, FfmpegError> {
+        let encoder = match config.encoder.as_str() {
+            AUTO_ENCODER => SUPPORTED_ENCODERS[0],
+            encoder => encoder,
+        };
+        let method = Method {
+            encoder: encoder.to_string(),
+            capture: Capture::Ram,
+        };
+        Self::start_with(config, &[method], output_path)
+    }
+
+    /// Jak [`Recorder::start`], ale próbuje kolejnych metod, aż któraś ruszy.
+    pub fn start_with(
+        config: &AppConfig,
+        methods: &[Method],
+        output_path: &Path,
+    ) -> Result<Self, FfmpegError> {
         let mut config = config.clone();
         let microphone = if config.audio_mic {
             choose_microphone(
@@ -293,19 +410,62 @@ impl Recorder {
         config.audio_mic = microphone.is_some();
         config.mic_device = microphone.clone().unwrap_or_default();
 
-        let args = build_record_args(&config, output_path)?;
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent).map_err(FfmpegError::Io)?;
         }
+        let existed = output_path.exists();
+        let mut result = Err(FfmpegError::NotInstalled);
+        for method in methods {
+            if !existed {
+                // Pozostałość po poprzedniej próbie; ffmpeg nie nadpisuje plików.
+                let _ = fs::remove_file(output_path);
+            }
+            result = Self::try_method(&config, method, output_path, microphone.clone());
+            match &result {
+                Err(FfmpegError::Failed(_)) => {}
+                // Bez klatek przez RAM ekran jest wyłączony, więc inny enkoder nie pomoże.
+                Err(FfmpegError::StartTimeout) if method.capture != Capture::Ram => {}
+                _ => break,
+            }
+        }
+        result
+    }
+
+    fn try_method(
+        config: &AppConfig,
+        method: &Method,
+        output_path: &Path,
+        microphone: Option<String>,
+    ) -> Result<Self, FfmpegError> {
+        let args = build_capture_args(config, &method.encoder, method.capture, output_path)?;
         let system_audio = if config.audio_system {
             Some(SystemAudio::start().map_err(FfmpegError::Io)?)
         } else {
             None
         };
-        Self::spawn(&args, output_path, system_audio, microphone)
+        let timeout = match method.capture {
+            Capture::Ram => START_TIMEOUT,
+            _ => DIRECT_START_TIMEOUT,
+        };
+        let mut recorder =
+            Self::spawn_within(timeout, &args, output_path, system_audio, microphone)?;
+        recorder.method = method.clone();
+        Ok(recorder)
     }
 
+    /// Z limitem czasu na start jak dla [`Capture::Ram`].
+    #[cfg(test)]
     fn spawn(
+        args: &[OsString],
+        output_path: &Path,
+        system_audio: Option<SystemAudio>,
+        microphone: Option<String>,
+    ) -> Result<Self, FfmpegError> {
+        Self::spawn_within(START_TIMEOUT, args, output_path, system_audio, microphone)
+    }
+
+    fn spawn_within(
+        timeout: Duration,
         args: &[OsString],
         output_path: &Path,
         system_audio: Option<SystemAudio>,
@@ -348,9 +508,13 @@ impl Recorder {
             _system_audio: system_audio,
             microphone,
             output_path: output_path.to_path_buf(),
+            method: Method {
+                encoder: String::new(),
+                capture: Capture::Ram,
+            },
         };
 
-        match started_rx.recv_timeout(START_TIMEOUT) {
+        match started_rx.recv_timeout(timeout) {
             Ok(()) => Ok(recorder),
             Err(RecvTimeoutError::Timeout) => {
                 recorder.kill();
@@ -382,6 +546,11 @@ impl Recorder {
     /// Nazwa nagrywanego mikrofonu albo `None`, gdy nagranie go nie zawiera.
     pub fn microphone(&self) -> Option<&str> {
         self.microphone.as_deref()
+    }
+
+    /// Metoda, którą udało się rozpocząć nagranie.
+    pub fn method(&self) -> &Method {
+        &self.method
     }
 
     /// `false`, gdy ffmpeg przerwał nagranie, np. z braku miejsca na dysku.
@@ -430,6 +599,119 @@ impl Drop for Recorder {
             }
         }
     }
+}
+
+/// Wynik krótkiego kodowania bez zapisu na dysk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trial {
+    Works,
+    Fails,
+    /// Daje obraz, ale gubi klatki.
+    TooSlow,
+    /// Przerwane przez `cancelled`.
+    Cancelled,
+}
+
+const TRIAL_SECONDS: u32 = 4;
+const TRIAL_TIMEOUT: Duration = Duration::from_secs(12);
+
+/// Sprawdza sam enkoder na obrazie testowym, więc działa też przy wyłączonym ekranie.
+pub fn try_encoder(encoder: &str, cancelled: impl Fn() -> bool) -> Trial {
+    let source = "testsrc2=size=1280x720:rate=60:duration=0.5,format=nv12";
+    let args = ["-f", "lavfi", "-i", source, "-c:v", encoder];
+    run_trial(args.map(OsString::from).into(), cancelled).0
+}
+
+/// Nagrywa ekran przez kilka sekund z ustawieniami `config` i sprawdza, czy metoda nadąża.
+pub fn try_capture(config: &AppConfig, method: &Method, cancelled: impl Fn() -> bool) -> Trial {
+    let silent = AppConfig {
+        audio_system: false,
+        audio_mic: false,
+        ..config.clone()
+    };
+    let Ok(mut args) = build_capture_args(&silent, &method.encoder, method.capture, Path::new("-"))
+    else {
+        return Trial::Fails;
+    };
+    // Zamiast `-f matroska -`.
+    args.truncate(args.len() - 3);
+    args.extend(["-t", &TRIAL_SECONDS.to_string()].map(OsString::from));
+    let (trial, progress) = run_trial(args, cancelled);
+    if trial == Trial::Works && !progress.keeps_up(TRIAL_SECONDS * config.fps) {
+        return Trial::TooSlow;
+    }
+    trial
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct Progress {
+    frames: u32,
+    dropped: u32,
+    /// Czas od pierwszej klatki do końca pracy.
+    elapsed: Duration,
+}
+
+impl Progress {
+    fn read_line(&mut self, line: &str) {
+        let value = |name: &str| line.strip_prefix(name)?.trim().parse().ok();
+        if let Some(frames) = value("frame=") {
+            self.frames = frames;
+        } else if let Some(dropped) = value("drop_frames=") {
+            self.dropped = dropped;
+        }
+    }
+
+    /// Dopuszcza 10% strat, bo początek nagrania bywa nierówny.
+    fn keeps_up(&self, expected_frames: u32) -> bool {
+        let expected = Duration::from_secs(TRIAL_SECONDS.into());
+        self.frames * 10 >= expected_frames * 9
+            && self.dropped * 10 <= expected_frames
+            && self.elapsed <= expected + expected / 4
+    }
+}
+
+fn run_trial(args: Vec<OsString>, cancelled: impl Fn() -> bool) -> (Trial, Progress) {
+    let fails = (Trial::Fails, Progress::default());
+    let child = ffmpeg_command()
+        .args(["-nostdin", "-loglevel", "error", "-nostats"])
+        .args(["-progress", "pipe:1", "-stats_period", "0.1"])
+        .args(args)
+        .args(["-f", "null", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else { return fails };
+    let _ = job::kill_with_this_process(&child);
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        return fails;
+    };
+    let reader = thread::spawn(move || {
+        let mut progress = Progress::default();
+        let mut first_frame = None;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            progress.read_line(&line);
+            if is_frame_progress(&line) {
+                let first = *first_frame.get_or_insert_with(Instant::now);
+                progress.elapsed = first.elapsed();
+            }
+        }
+        progress
+    });
+
+    let deadline = Instant::now() + TRIAL_TIMEOUT;
+    let trial = loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break Trial::Works,
+            Ok(None) if cancelled() => break Trial::Cancelled,
+            Ok(None) if Instant::now() < deadline => thread::sleep(WAIT_INTERVAL),
+            _ => break Trial::Fails,
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    (trial, reader.join().unwrap_or_default())
 }
 
 fn is_frame_progress(line: &str) -> bool {

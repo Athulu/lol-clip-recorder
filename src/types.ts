@@ -21,6 +21,13 @@ export interface AppConfig {
   quality: Quality;
 }
 
+export interface EncoderInfo {
+  /** Puste, dopóki trwa sprawdzanie. */
+  available: string[];
+  /** Enkoder, którego użyje `auto`. */
+  automatic: string | null;
+}
+
 export type Quality = "high" | "balanced" | "small";
 
 export type Language = "pl" | "en";

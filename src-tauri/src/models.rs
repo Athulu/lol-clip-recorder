@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Od wersji 1 domyślnym skrótem powtórki jest `Ctrl+F3` zamiast `F3`.
-pub const CONFIG_VERSION: u32 = 1;
+/// Od wersji 1 domyślnym skrótem powtórki jest `Ctrl+F3` zamiast `F3`, a od wersji 2
+/// domyślnym enkoderem `auto` zamiast `h264_nvenc`.
+pub const CONFIG_VERSION: u32 = 2;
 
 /// Ustawienia aplikacji. Pola nieobecne w pliku przyjmują wartości domyślne.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14,6 +15,7 @@ pub struct AppConfig {
     pub version: u32,
     pub resolution: String,
     pub fps: u32,
+    /// `auto` albo jeden z `ffmpeg::SUPPORTED_ENCODERS`.
     pub encoder: String,
     pub audio_system: bool,
     pub audio_mic: bool,
@@ -64,7 +66,7 @@ impl Default for AppConfig {
             version: CONFIG_VERSION,
             resolution: "1920x1080".to_string(),
             fps: 60,
-            encoder: "h264_nvenc".to_string(),
+            encoder: "auto".to_string(),
             audio_system: true,
             audio_mic: true,
             mic_device: "default".to_string(),
@@ -256,10 +258,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(AppConfig::default()).unwrap(),
             json!({
-                "version": 1,
+                "version": 2,
                 "resolution": "1920x1080",
                 "fps": 60,
-                "encoder": "h264_nvenc",
+                "encoder": "auto",
                 "audio_system": true,
                 "audio_mic": true,
                 "mic_device": "default",

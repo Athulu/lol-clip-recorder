@@ -13,7 +13,7 @@ A lightweight Windows app that records your League of Legends matches, finds the
 - **Actions only or full match.** Keep just the replays of the action to save disk space, or the whole recording. You choose which kinds of action are worth keeping.
 - **Instant replay shortcut.** Press `Ctrl + F3` during a match to save the last 15 seconds. Both the shortcut and the length can be changed.
 - **Timeline and clip export.** Jump between actions, drag the handles around the part you want, and export it as MP4 without re-encoding.
-- **Hardware encoding.** H.264 and HEVC on NVIDIA (NVENC), AMD (AMF) and Intel (Quick Sync).
+- **Automatic hardware encoding.** The app tests your graphics cards on first start and picks the lightest method that works. You can also choose H.264 or HEVC on NVIDIA (NVENC), AMD (AMF) or Intel (Quick Sync) yourself.
 - **Separate audio tracks** for system sound and microphone.
 - **English and Polish interface.**
 
@@ -27,8 +27,7 @@ A lightweight Windows app that records your League of Legends matches, finds the
 
 1. Download the `.exe` installer from [Releases](https://github.com/Athulu/lol-clip-recorder/releases/latest) and run it. FFmpeg is included.
 2. The installer is not code-signed, so Windows SmartScreen may show a warning. Choose **More info → Run anyway** if you trust the source.
-3. Open **Settings** and pick the encoder that matches your graphics card.
-4. Keep the app running and start a match.
+3. Keep the app running and start a match. The encoder is picked automatically.
 
 Recordings are saved to `Videos\LoLClips` by default, in one folder per day and match. Everything stays on your computer.
 
@@ -48,6 +47,8 @@ npm run tauri dev      # run the app in development
 npm test               # frontend tests
 npm run installer      # build the installer
 ```
+
+Pushing a `v*` tag builds the installer on GitHub and publishes it as a release with the notes from `docs/release-notes.md`.
 
 Backend tests run with `cargo test` inside `src-tauri`.
 

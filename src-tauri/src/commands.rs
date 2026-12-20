@@ -11,6 +11,7 @@ use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APA
 use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
 
 use crate::config;
+use crate::encoders::{EncoderInfo, Encoders};
 use crate::error::ErrorInfo;
 use crate::ffmpeg;
 use crate::hotkey;
@@ -113,6 +114,15 @@ pub fn save_config(
 #[tauri::command(async)]
 pub fn list_audio_devices() -> Result<Vec<String>, ErrorInfo> {
     ffmpeg::list_audio_devices().map_err(ErrorInfo::from)
+}
+
+/// Działające enkodery i ten, którego użyje `auto`.
+#[tauri::command(async)]
+pub fn get_encoders(
+    store: State<'_, ConfigStore>,
+    encoders: State<'_, Encoders>,
+) -> Result<EncoderInfo, ErrorInfo> {
+    Ok(encoders.info(&store.load()?))
 }
 
 #[tauri::command(async)]

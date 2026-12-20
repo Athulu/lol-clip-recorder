@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod config;
+pub mod encoders;
 pub mod error;
 pub mod ffmpeg;
 mod hotkey;
@@ -20,8 +21,9 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::{mpsc, oneshot};
 
 use commands::{ConfigStore, StartupNotices};
+use encoders::{Encoders, RecordingGuard};
 use error::ErrorInfo;
-use ffmpeg::{FfmpegError, Recorder};
+use ffmpeg::{Capture, FfmpegError, Recorder};
 use hotkey::ReplayHotkey;
 use models::AppConfig;
 use session::{Recording, SessionEvent};
@@ -31,22 +33,34 @@ const MATCH_SAVED: &str = "match-saved";
 /// Zdarzenie dla frontendu z błędem (`ErrorInfo`) dotyczącym z nagrywaniem.
 const RECORDING_ERROR: &str = "recording-error";
 
+/// Zdarzenie dla frontendu: zmienił się wynik prób enkoderów.
+const ENCODERS_CHANGED: &str = "encoders-changed";
+
 /// Nagranie meczu z klawiszem powtórki, który działa tylko w jego trakcie.
 struct MatchRecorder {
     recorder: Recorder,
     hotkey: Option<ReplayHotkey>,
+    encoders: Encoders,
+    _guard: RecordingGuard,
 }
 
 impl MatchRecorder {
     /// Zajęty klawisz nie przerywa nagrania, tylko zgłasza błąd.
     fn start(app: &AppHandle, config: &AppConfig, path: &Path) -> Result<Self, FfmpegError> {
-        let recorder = Recorder::start(config, path)?;
+        let encoders = app.state::<Encoders>().inner().clone();
+        let guard = encoders.recording();
+        let recorder = Recorder::start_with(config, &encoders.methods(config), path)?;
         let hotkey = ReplayHotkey::register(&config.replay_hotkey);
         if hotkey.is_none() {
             let error = ErrorInfo::new("hotkey_taken").with("key", &config.replay_hotkey);
             report_error(app, error);
         }
-        Ok(Self { recorder, hotkey })
+        Ok(Self {
+            recorder,
+            hotkey,
+            encoders,
+            _guard: guard,
+        })
     }
 }
 
@@ -57,8 +71,13 @@ impl Recording for MatchRecorder {
             .map_or_else(Vec::new, ReplayHotkey::presses)
     }
 
-    fn stop(self) -> Result<PathBuf, FfmpegError> {
+    fn stop(mut self) -> Result<PathBuf, FfmpegError> {
         drop(self.hotkey);
+        // Następny mecz lepiej nagrać pewniejszą metodą, niż znów stracić część nagrania.
+        let method = self.recorder.method().clone();
+        if method.capture != Capture::Ram && !self.recorder.is_running() {
+            self.encoders.disable(&method);
+        }
         self.recorder.stop()
     }
 }
@@ -138,6 +157,7 @@ pub fn run() -> tauri::Result<()> {
             commands::get_config,
             commands::save_config,
             commands::list_audio_devices,
+            commands::get_encoders,
             commands::list_matches,
             commands::delete_match,
             commands::export_clip,
@@ -171,8 +191,17 @@ pub fn run() -> tauri::Result<()> {
             }
             app.manage(StartupNotices(Mutex::new(notices)));
             app.manage(store);
+            let encoders = Encoders::new(app.path().app_config_dir()?.join("encoders.json"));
+            app.manage(encoders.clone());
             let background = Background::start(handle)?;
             app.manage(Mutex::new(Some(background)));
+            let (config_app, changed_app) = (handle.clone(), handle.clone());
+            encoders.check_in_background(
+                move || config_app.state::<ConfigStore>().load().ok(),
+                move || {
+                    let _ = changed_app.emit(ENCODERS_CHANGED, ());
+                },
+            );
             Ok(())
         })
         .build(tauri::generate_context!())?;

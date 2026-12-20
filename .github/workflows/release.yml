@@ -1,0 +1,64 @@
+# Buduje instalator. Po wypchnięciu znacznika v* publikuje go jako release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    # Próbne budowanie bez publikacji po zmianie tego pliku.
+    branches: ["**"]
+    paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # ffmpeg pochodzi z wydanego już instalatora, bo projekt BtbN usuwa starsze kompilacje,
+  # a aplikacja była sprawdzana dokładnie z tą.
+  FFMPEG_SOURCE: https://github.com/Athulu/lol-clip-recorder/releases/download/v1.0.0/LoL.Clip.Recorder_1.0.0_x64-setup.exe
+  FFMPEG_SOURCE_SHA256: 3332530400cf3079484531868f740f9a80e9f1120efce3afa030aef18262c922
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check that the tag matches the app version
+        if: github.ref_type == 'tag'
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Get ffmpeg
+        run: |
+          mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/ffmpeg"
+          curl -fsSL -o "$RUNNER_TEMP/old.exe" "$FFMPEG_SOURCE"
+          echo "$FFMPEG_SOURCE_SHA256  $RUNNER_TEMP/old.exe" | sha256sum -c -
+          7z x -y -o"$RUNNER_TEMP/old" "$RUNNER_TEMP/old.exe" > /dev/null
+          cp -r "$(dirname "$(find "$RUNNER_TEMP/old" -name ffmpeg.exe | head -1)")" "$RUNNER_TEMP/ffmpeg/bin"
+          mv "$RUNNER_TEMP/ffmpeg/bin/LICENSE.txt" "$RUNNER_TEMP/ffmpeg/"
+          "$RUNNER_TEMP/ffmpeg/bin/ffmpeg.exe" -hide_banner -version | head -1
+          cygpath -w "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" src-tauri/target/release/bundle/nsis/*-setup.exe
+          --title "LoL Clip Recorder ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md --verify-tag

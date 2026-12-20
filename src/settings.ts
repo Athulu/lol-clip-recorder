@@ -1,10 +1,31 @@
 import type { AppConfig, EventType, Quality } from "./types";
 
+/** Enkoder wybierany przez aplikację na podstawie prób. */
+export const AUTO_ENCODER = "auto";
+
+const ENCODER_NAMES: Record<string, string> = {
+  h264_nvenc: "NVIDIA (NVENC)",
+  h264_amf: "AMD (AMF)",
+  h264_qsv: "Intel (Quick Sync)",
+  hevc_nvenc: "NVIDIA (NVENC), HEVC",
+  hevc_amf: "AMD (AMF), HEVC",
+  hevc_qsv: "Intel (Quick Sync), HEVC",
+};
+
+export const encoderName = (encoder: string) => ENCODER_NAMES[encoder] ?? encoder;
+
+/** Dopóki próby trwają, backend nie zna działających enkoderów, więc widać wszystkie. */
+export const encoderOptions = (available: string[], current: string) =>
+  withCurrent(
+    [AUTO_ENCODER, ...(available.length > 0 ? available : Object.keys(ENCODER_NAMES))],
+    current,
+  );
+
 /** Wartości domyślne ze SPEC.md. Pusty folder backend zamienia na domyślny. */
 export const DEFAULT_CONFIG: AppConfig = {
   resolution: "1920x1080",
   fps: 60,
-  encoder: "h264_nvenc",
+  encoder: AUTO_ENCODER,
   audio_system: true,
   audio_mic: true,
   mic_device: "default",
