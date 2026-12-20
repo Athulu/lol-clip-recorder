@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::future::Future;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -294,7 +294,16 @@ pub fn merge_events(
     windows
 }
 
-/// Podsumowanie zakończonego meczu. Czasy zdarzeń to czas gry, a nie nagrania.
+/// Zdarzenie z chwilą, w której zaszło. Czas gry nie wystarcza, bo stoi na ekranie ładowania
+/// i w trakcie pauzy, a nagranie trwa dalej.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimedEvent {
+    pub happened: Instant,
+    /// `time_sec` to czas gry.
+    pub event: GameEvent,
+}
+
+/// Podsumowanie zakończonego meczu.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchSummary {
     pub player_name: String,
@@ -302,16 +311,14 @@ pub struct MatchSummary {
     pub kda: String,
     /// Ostatni odczytany czas gry.
     pub game_time: f64,
-    pub events: Vec<GameEvent>,
+    pub events: Vec<TimedEvent>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MatchSignal {
-    /// `game_time` jest większy od zera także wtedy, gdy aplikację włączono w trakcie meczu;
-    /// pozwala przeliczyć czas gry na czas nagrania.
+    /// Także wtedy, gdy aplikację włączono w trakcie meczu.
     Started {
         champion: String,
-        game_time: f64,
     },
     Ended(MatchSummary),
 }
@@ -319,28 +326,37 @@ pub enum MatchSignal {
 struct ActiveMatch {
     latest: ParsedGameData,
     seen_ids: HashSet<u64>,
-    events: Vec<GameEvent>,
+    events: Vec<TimedEvent>,
     missed_polls: u32,
 }
 
 impl ActiveMatch {
-    fn new(data: ParsedGameData) -> Self {
+    fn new(data: ParsedGameData, now: Instant) -> Self {
         let mut active = Self {
             latest: data.clone(),
             seen_ids: HashSet::new(),
             events: Vec::new(),
             missed_polls: 0,
         };
-        active.update(data);
+        active.update(data, now);
         active
     }
 
     /// API zwraca za każdym razem całą historię, więc zdarzenia są filtrowane po `EventID`.
-    fn update(&mut self, data: ParsedGameData) {
+    /// Chwila zdarzenia wynika z pierwszego odczytu, w którym się pojawiło.
+    fn update(&mut self, data: ParsedGameData, now: Instant) {
         self.missed_polls = 0;
         for event in &data.events {
-            if self.seen_ids.insert(event.id) {
-                self.events.push(event.clone());
+            if !self.seen_ids.insert(event.id) {
+                continue;
+            }
+            let age = Duration::try_from_secs_f64(data.game_time - event.time_sec);
+            // Chwili sprzed startu systemu nie da się zapisać, a nagranie i tak jej nie obejmuje.
+            if let Some(happened) = now.checked_sub(age.unwrap_or_default()) {
+                self.events.push(TimedEvent {
+                    happened,
+                    event: event.clone(),
+                });
             }
         }
         self.latest = data;
@@ -361,6 +377,8 @@ impl ActiveMatch {
 pub struct MatchTracker {
     track_ultimates: bool,
     active: Option<ActiveMatch>,
+    /// Czas gry z poprzedniego odczytu bez trwającego meczu.
+    waiting_time: Option<f64>,
 }
 
 impl MatchTracker {
@@ -368,11 +386,12 @@ impl MatchTracker {
         Self {
             track_ultimates,
             active: None,
+            waiting_time: None,
         }
     }
 
-    /// Przetwarza jeden odczyt; `None` oznacza brak odpowiedzi API.
-    pub fn observe(&mut self, response: Option<&str>) -> Option<MatchSignal> {
+    /// Przetwarza odczyt z chwili `now`; `None` oznacza brak odpowiedzi API.
+    pub fn observe(&mut self, response: Option<&str>, now: Instant) -> Option<MatchSignal> {
         let prev_ult_cd = self
             .active
             .as_ref()
@@ -381,18 +400,27 @@ impl MatchTracker {
         let data = response.and_then(|json| parse_game_data(json, "", prev_ult_cd).ok());
 
         match (self.active.take(), data) {
-            (None, Some(data)) if data.game_time > 0.0 && !data.game_ended => {
+            (None, Some(data)) if !data.game_ended => {
+                // Na ekranie ładowania API już odpowiada, ale jego zegar stoi.
+                let running = self.waiting_time.is_some_and(|time| data.game_time > time);
+                if !running {
+                    self.waiting_time = Some(data.game_time);
+                    return None;
+                }
+                self.waiting_time = None;
                 let signal = MatchSignal::Started {
                     champion: data.champion.clone(),
-                    game_time: data.game_time,
                 };
-                self.active = Some(ActiveMatch::new(data));
+                self.active = Some(ActiveMatch::new(data, now));
                 Some(signal)
             }
-            (None, _) => None,
+            (None, _) => {
+                self.waiting_time = None;
+                None
+            }
             (Some(mut active), Some(data)) => {
                 let ended = data.game_ended;
-                active.update(data);
+                active.update(data, now);
                 self.keep_or_end(active, ended)
             }
             (Some(mut active), None) => {
@@ -510,7 +538,7 @@ async fn poll(
         }
         // Brak odpowiedzi to normalny stan, gdy gra nie jest uruchomiona.
         let response = fetch(client, url).await.ok();
-        if let Some(signal) = tracker.observe(response.as_deref()) {
+        if let Some(signal) = tracker.observe(response.as_deref(), Instant::now()) {
             if signals.send(signal).await.is_err() {
                 return;
             }
@@ -573,6 +601,15 @@ mod tests {
             stolen: false,
             label: "Kill".to_string(),
         }
+    }
+
+    /// Odczyt w testach, które nie sprawdzają chwil zdarzeń.
+    fn observe(tracker: &mut MatchTracker, response: Option<&str>) -> Option<MatchSignal> {
+        tracker.observe(response, Instant::now())
+    }
+
+    fn game_events(summary: MatchSummary) -> Vec<GameEvent> {
+        summary.events.into_iter().map(|e| e.event).collect()
     }
 
     fn bounds(windows: &[ClipWindow]) -> Vec<(f64, f64, usize)> {
@@ -718,36 +755,41 @@ mod tests {
     #[test]
     fn tracker_deduplicates_by_event_id_and_ends_once() {
         let mut tracker = MatchTracker::new(true);
-        assert_eq!(tracker.observe(None), None);
+        assert_eq!(observe(&mut tracker, None), None);
         assert_eq!(
-            tracker.observe(Some(&game(0.0, Some(0.0), json!([])))),
+            observe(&mut tracker, Some(&game(0.0, Some(0.0), json!([])))),
             None
         );
         assert_eq!(
-            tracker.observe(Some(&game(100.5, Some(0.0), json!([kill(1, 100.0)])))),
+            observe(
+                &mut tracker,
+                Some(&game(100.5, Some(0.0), json!([kill(1, 100.0)])))
+            ),
             Some(MatchSignal::Started {
-                champion: "Ahri".to_string(),
-                game_time: 100.5
+                champion: "Ahri".to_string()
             })
         );
         let both = json!([kill(1, 100.0), kill(2, 101.0)]);
         assert_eq!(
-            tracker.observe(Some(&game(101.0, Some(80.0), both.clone()))),
+            observe(&mut tracker, Some(&game(101.0, Some(80.0), both.clone()))),
             None
         );
-        assert_eq!(tracker.observe(Some(&game(101.5, Some(79.5), both))), None);
+        assert_eq!(
+            observe(&mut tracker, Some(&game(101.5, Some(79.5), both))),
+            None
+        );
 
         let last = game(
             1800.0,
             Some(0.0),
             json!([kill(1, 100.0), kill(2, 101.0), game_end(3)]),
         );
-        let Some(MatchSignal::Ended(summary)) = tracker.observe(Some(&last)) else {
+        let Some(MatchSignal::Ended(summary)) = observe(&mut tracker, Some(&last)) else {
             panic!("mecz powinien się zakończyć");
         };
         assert_eq!(summary.kda, "7/2/9");
         assert_eq!(summary.game_time, 1800.0);
-        let types: Vec<_> = summary.events.iter().map(|e| e.event_type).collect();
+        let types: Vec<_> = summary.events.iter().map(|e| e.event.event_type).collect();
         assert_eq!(
             types,
             [
@@ -757,15 +799,48 @@ mod tests {
             ]
         );
         // Ekran końcowy nadal odpowiada, ale nie może rozpocząć kolejnego meczu.
-        assert_eq!(tracker.observe(Some(&last)), None);
+        assert_eq!(observe(&mut tracker, Some(&last)), None);
+    }
+
+    #[test]
+    fn events_keep_real_moments_when_the_game_clock_stops() {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs_f64(seconds);
+        let mut tracker = MatchTracker::new(false);
+        // Ekran ładowania: API odpowiada, ale zegar stoi.
+        for second in [0.0, 30.0, 76.0] {
+            let loading = game(0.02, None, json!([]));
+            assert_eq!(tracker.observe(Some(&loading), after(second)), None);
+        }
+        let first = game(1.0, None, json!([]));
+        let signal = tracker.observe(Some(&first), after(77.0));
+        assert!(matches!(signal, Some(MatchSignal::Started { .. })));
+
+        let fight = game(100.5, None, json!([kill(1, 100.0)]));
+        tracker.observe(Some(&fight), after(176.5));
+        // Minuta pauzy: zegar stoi, a czas płynie.
+        let last = game(
+            120.5,
+            None,
+            json!([kill(1, 100.0), kill(2, 120.0), game_end(3)]),
+        );
+        let Some(MatchSignal::Ended(summary)) = tracker.observe(Some(&last), after(256.5)) else {
+            panic!("mecz powinien się zakończyć");
+        };
+        let moments: Vec<_> = summary.events.iter().map(|e| e.happened - start).collect();
+        assert_eq!(moments, [176, 256].map(Duration::from_secs));
     }
 
     #[test]
     fn tracker_can_ignore_ultimates() {
         let mut tracker = MatchTracker::new(false);
-        tracker.observe(Some(&game(10.0, Some(0.0), json!([]))));
-        tracker.observe(Some(&game(10.5, Some(90.0), json!([]))));
-        let end = tracker.observe(Some(&game(11.0, Some(89.5), json!([game_end(1)]))));
+        observe(&mut tracker, Some(&game(9.5, Some(0.0), json!([]))));
+        observe(&mut tracker, Some(&game(10.0, Some(0.0), json!([]))));
+        observe(&mut tracker, Some(&game(10.5, Some(90.0), json!([]))));
+        let end = observe(
+            &mut tracker,
+            Some(&game(11.0, Some(89.5), json!([game_end(1)]))),
+        );
         assert!(matches!(end, Some(MatchSignal::Ended(s)) if s.events.is_empty()));
     }
 
@@ -773,15 +848,19 @@ mod tests {
     fn tracker_survives_short_gap_but_ends_after_long_one() {
         let mut tracker = MatchTracker::new(true);
         let running = game(10.0, None, json!([]));
-        tracker.observe(Some(&running));
+        observe(&mut tracker, Some(&game(9.5, None, json!([]))));
+        assert!(observe(&mut tracker, Some(&running)).is_some());
         for _ in 1..MAX_MISSED_POLLS {
-            assert_eq!(tracker.observe(None), None);
+            assert_eq!(observe(&mut tracker, None), None);
         }
-        assert_eq!(tracker.observe(Some(&running)), None);
+        assert_eq!(observe(&mut tracker, Some(&running)), None);
         for _ in 1..MAX_MISSED_POLLS {
-            assert_eq!(tracker.observe(None), None);
+            assert_eq!(observe(&mut tracker, None), None);
         }
-        assert!(matches!(tracker.observe(None), Some(MatchSignal::Ended(_))));
+        assert!(matches!(
+            observe(&mut tracker, None),
+            Some(MatchSignal::Ended(_))
+        ));
     }
 
     #[tokio::test]
@@ -791,6 +870,7 @@ mod tests {
         tokio::spawn(async move {
             let responses = [
                 ("404 Not Found", String::new()),
+                ("200 OK", game(9.5, None, json!([kill(1, 9.0)]))),
                 ("200 OK", game(10.0, None, json!([kill(1, 9.0)]))),
                 (
                     "200 OK",
@@ -818,7 +898,7 @@ mod tests {
             let Some(MatchSignal::Ended(summary)) = rx.recv().await else {
                 panic!("oczekiwano końca meczu");
             };
-            assert_eq!(summary.events, [event_at(1, 9.0)]);
+            assert_eq!(game_events(summary), [event_at(1, 9.0)]);
             drop(rx);
             watcher.await.unwrap().unwrap();
         };
@@ -832,15 +912,17 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         tokio::spawn(async move {
-            let body = game(10.0, None, json!([kill(1, 9.0)]));
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = [0; 2048];
-            let _ = socket.read(&mut request).await.unwrap();
-            let reply = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            socket.write_all(reply.as_bytes()).await.unwrap();
+            for time in [9.5, 10.0] {
+                let body = game(time, None, json!([kill(1, 9.0)]));
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0; 2048];
+                let _ = socket.read(&mut request).await.unwrap();
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
         });
 
         let (tx, mut rx) = mpsc::channel(4);
@@ -856,7 +938,7 @@ mod tests {
             let Some(MatchSignal::Ended(summary)) = rx.recv().await else {
                 panic!("oczekiwano końca meczu");
             };
-            assert_eq!(summary.events, [event_at(1, 9.0)]);
+            assert_eq!(game_events(summary), [event_at(1, 9.0)]);
             assert_eq!(rx.recv().await, None);
             watcher.await.unwrap().unwrap();
         };

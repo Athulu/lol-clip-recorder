@@ -23,7 +23,7 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Ryzyko:** cały cykl sprawdzono tylko z udawanym API gry.
   - **Jak sprawdzić:** włącz aplikację przed meczem, zagraj i poczekaj kilka sekund po jego zakończeniu. W folderze nagrań powinien pojawić się folder `<dzień>\<godzina> <postać>` z plikiem `mecz.mkv` i podfolderem `dane`.
 - [ ] **Czas akcji w nagraniu**
-  - **Ryzyko:** czas akcji jest przeliczany z czasu gry. W próbie różnica wyniosła 0,02 s, ale pauza w grze własnej zatrzymuje czas gry, a nagranie trwa dalej, więc akcje po pauzie wypadną za wcześnie.
+  - **Ryzyko:** do wersji 1.1.2 akcje wypadały za wcześnie o długość ekranu ładowania. Poprawkę sprawdzono testami i na danych z trwającego meczu, ale nie na całym nagraniu.
   - **Jak sprawdzić:** porównaj `time_sec` pierwszego i ostatniego zabójstwa z `dane\mecz.json` z nagraniem.
 - [ ] **Zamknięcie okna w trakcie meczu**
   - **Ryzyko:** podczas prób aplikacja raz nie zakończyła się po zamknięciu poleceniem `taskkill` i nagrywała dalej. W 66 kolejnych próbach to się nie powtórzyło, a przyczyna jest nieznana.

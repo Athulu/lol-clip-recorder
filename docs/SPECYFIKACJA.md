@@ -42,7 +42,7 @@ Aplikacja dla Windows sama nagrywa mecze League of Legends, znajduje w nich akcj
 ## 2. Wykrywanie meczu
 
 - **MECZ-1.** Gdy aplikacja jest włączona, co 0,5 s pyta API gry o stan meczu. Nie trzeba niczego klikać.
-- **MECZ-2.** Nagrywanie rusza, gdy zegar meczu jest większy od zera i API wskazuje grającego gracza. Ekran ładowania nie jest nagrywany.
+- **MECZ-2.** Nagrywanie rusza, gdy API wskazuje grającego gracza, a zegar meczu zaczyna iść. Ekran ładowania nie jest nagrywany.
 - **MECZ-3.** Oglądanie meczu jako widz i powtórki z klienta gry nie są nagrywane.
 - **MECZ-4.** Mecz kończy się, gdy gra zgłosi koniec albo API nie odpowie 10 razy z rzędu (np. po wyjściu z gry). Krótsza przerwa w odpowiedziach nie dzieli nagrania.
 - **MECZ-5.** Aplikacja włączona w trakcie meczu nagrywa od tej chwili. Akcje sprzed włączenia są pomijane.
@@ -67,6 +67,7 @@ Aplikacja dla Windows sama nagrywa mecze League of Legends, znajduje w nich akcj
 - **AKC-4.** Kolejna akcja przedłuża okno, jeśli wydarzy się przed jego końcem albo najwyżej 10 s po nim („Łączenie akcji”). Późniejsza otwiera nowe okno.
 - **AKC-5.** Okno nie wychodzi poza początek ani koniec nagrania.
 - **AKC-6.** Wyłączenie „Śledź użycie ulta” całkiem pomija ulty.
+- **AKC-7.** Okno trafia w prawdziwą chwilę akcji także wtedy, gdy zegar gry stał, np. na ekranie ładowania albo w trakcie pauzy.
 
 ## 4. Nagrywanie obrazu
 
@@ -234,7 +235,7 @@ To nie są nowe błędy. Każde można zmienić, jeśli będzie przeszkadzać.
 
 - **OGR-1.** **Ult prawdopodobnie nigdy nie zostanie wykryty.** Oficjalne API gry nie podaje czasu odnowienia, na którym opiera się wykrywanie.
 - **OGR-2.** Powtórka lub klip może zacząć się do 1 s wcześniej, niż zaznaczono, bo cięcie bez kodowania wypada na pełnych sekundach nagrania.
-- **OGR-3.** Pauza w grze zatrzymuje czas gry, ale nie nagranie. Akcje po pauzie mogą wypaść za wcześnie.
+- **OGR-11.** W nagraniach z wersji 1.1.2 i starszych czasy akcji mogą być za wczesne o długość ekranu ładowania (zmierzono od 4 do 154 s). Część akcji mogła przez to nie trafić do powtórek. Aplikacja nie poprawia starych nagrań.
 - **OGR-4.** Przy wyłączonym lub zablokowanym ekranie nagrywanie nie ruszy.
 - **OGR-5.** W trybie „Tylko akcje” na czas meczu i tak potrzebne jest miejsce na pełne nagranie.
 - **OGR-6.** Nagranie jest bez mikrofonu, gdy wybrane urządzenie odłączono, a aplikacja o tym nie informuje.
@@ -247,6 +248,7 @@ To nie są nowe błędy. Każde można zmienić, jeśli będzie przeszkadzać.
 
 Pełna lista prób ręcznych jest w [TEST.md](TEST.md). Najważniejsze:
 
+- początek nagrania i czas akcji w prawdziwym meczu po poprawce (MECZ-2, AKC-7); zasadę sprawdzono na danych z trwającego meczu,
 - uruchomienie instalatora z przycisku „Zaktualizuj” (APL-5); da się to sprawdzić dopiero przy wersji nowszej niż 1.2.0,
 - zgodność mikrofonu z obrazem (DZW-7) i zgodność dźwięku na innych komputerach,
 - nagrywanie na komputerach z kartą Intel lub z jedną kartą graficzną (NAG-4).
@@ -279,6 +281,7 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
+| 1.2.0 | niewydana | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
 | 1.2.0 | niewydana | Aktualizacja z ustawień. Powstała ta specyfikacja | APL-4 do APL-7 |
 | 1.1.2 | 2026-12-20 | Dźwięk zgodny z obrazem | DZW-7, DZW-8 |
 | 1.1.1 | 2026-12-20 | Głos z mikrofonu słychać razem z grą | DZW-2 |

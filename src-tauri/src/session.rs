@@ -13,7 +13,7 @@ use crate::library::{self, LibraryError, MatchFiles};
 use crate::models::{
     AppConfig, ClipWindow, EventType, GameEvent, MatchMetadata, RecordingMode, WindowKind,
 };
-use crate::riot_api::{merge_events, MatchSignal, MatchSummary};
+use crate::riot_api::{merge_events, MatchSignal, MatchSummary, TimedEvent};
 
 /// Trwające nagranie; w testach zastępuje je gotowy plik.
 pub trait Recording {
@@ -85,8 +85,6 @@ struct ActiveRecording<R> {
     id: String,
     created_at: String,
     files: MatchFiles,
-    /// Czas gry w chwili `signalled`.
-    game_time: f64,
     signalled: Instant,
     /// Chwila, w której rejestrator potwierdził pracę; pierwsza klatka jest wcześniejsza.
     confirmed: Instant,
@@ -102,13 +100,12 @@ pub fn run<R: Recording>(
     let mut active = None;
     while let Some(signal) = signals.blocking_recv() {
         match signal {
-            MatchSignal::Started {
-                champion,
-                game_time,
-            } => match begin(&champion, game_time, &load_config, &start_recorder) {
-                Ok(recording) => active = Some(recording),
-                Err(err) => notify(SessionEvent::Failed(err)),
-            },
+            MatchSignal::Started { champion } => {
+                match begin(&champion, &load_config, &start_recorder) {
+                    Ok(recording) => active = Some(recording),
+                    Err(err) => notify(SessionEvent::Failed(err)),
+                }
+            }
             MatchSignal::Ended(summary) => {
                 // Brak nagrania oznacza, że nie udało się go rozpocząć, co już zgłoszono.
                 if let Some(recording) = active.take() {
@@ -121,7 +118,6 @@ pub fn run<R: Recording>(
 
 fn begin<R: Recording>(
     champion: &str,
-    game_time: f64,
     load_config: impl Fn() -> Result<AppConfig, ErrorInfo>,
     start_recorder: impl Fn(&AppConfig, &Path) -> Result<R, FfmpegError>,
 ) -> Result<ActiveRecording<R>, SessionError> {
@@ -140,7 +136,6 @@ fn begin<R: Recording>(
         id,
         created_at,
         files,
-        game_time,
         signalled,
         confirmed: Instant::now(),
     })
@@ -157,7 +152,6 @@ fn finish<R: Recording>(
         id,
         created_at,
         files,
-        game_time,
         signalled,
         confirmed,
     } = recording;
@@ -175,9 +169,8 @@ fn finish<R: Recording>(
         .map_err(SessionError::from)
         .and_then(|duration_sec| {
             let started = recording_start(signalled, confirmed, completed_at, duration_sec);
-            let game_time_at_start = game_time + (started - signalled).as_secs_f64();
             let (events, mut clip_windows) =
-                recorded_events(&config, summary.events, game_time_at_start, duration_sec);
+                recorded_events(&config, summary.events, started, duration_sec);
             let marks = marks
                 .iter()
                 .filter_map(|mark| mark.checked_duration_since(started))
@@ -240,22 +233,23 @@ fn recording_start(
     }
 }
 
-/// Przelicza czas gry na czas nagrania i wylicza okna akcji. Odrzuca zdarzenia, których
+/// Zamienia czas gry na czas nagrania i wylicza okna akcji. Odrzuca zdarzenia, których
 /// nagranie nie obejmuje, np. sprzed włączenia aplikacji w trakcie meczu.
 fn recorded_events(
     config: &AppConfig,
-    events: Vec<GameEvent>,
-    game_time_at_start: f64,
+    events: Vec<TimedEvent>,
+    started: Instant,
     duration_sec: f64,
 ) -> (Vec<GameEvent>, Vec<ClipWindow>) {
     let events: Vec<GameEvent> = events
         .into_iter()
-        .filter(|event| config.track_ultimates || event.event_type != EventType::UltimateUsed)
-        .map(|event| GameEvent {
-            time_sec: event.time_sec - game_time_at_start,
-            ..event
+        .filter(|TimedEvent { event, .. }| {
+            config.track_ultimates || event.event_type != EventType::UltimateUsed
         })
-        .filter(|event| (0.0..=duration_sec).contains(&event.time_sec))
+        .filter_map(|TimedEvent { happened, event }| {
+            let time_sec = happened.checked_duration_since(started)?.as_secs_f64();
+            (time_sec <= duration_sec).then_some(GameEvent { time_sec, ..event })
+        })
         .collect();
     let mut windows = merge_events(
         &events,
@@ -434,20 +428,32 @@ mod tests {
         }
     }
 
-    fn started(game_time: f64) -> MatchSignal {
+    fn started() -> MatchSignal {
         MatchSignal::Started {
             champion: "Ahri".to_string(),
-            game_time,
         }
     }
 
+    /// Zdarzenia, które zaszły `time_sec` po chwili `start`. Czas gry jest celowo inny.
+    fn timed(start: Instant, events: Vec<GameEvent>) -> Vec<TimedEvent> {
+        let timed = |event: GameEvent| TimedEvent {
+            happened: start + Duration::from_secs_f64(event.time_sec),
+            event: GameEvent {
+                time_sec: event.time_sec + 600.0,
+                ..event
+            },
+        };
+        events.into_iter().map(timed).collect()
+    }
+
+    /// Czasy zdarzeń liczą się od teraz, czyli niemal od początku nagrania.
     fn ended(events: Vec<GameEvent>) -> MatchSignal {
         MatchSignal::Ended(MatchSummary {
             player_name: "Królik".to_string(),
             champion: "Ahri".to_string(),
             kda: "7/2/9".to_string(),
             game_time: 620.0,
-            events,
+            events: timed(Instant::now(), events),
         })
     }
 
@@ -485,13 +491,13 @@ mod tests {
     fn finished_match_lands_in_history() {
         let dir = tempdir().unwrap();
         let events = vec![
-            event(1, 100.0, EventType::ChampionKill),
-            event(2, 615.0, EventType::ChampionKill),
+            event(1, 25.0, EventType::ChampionKill),
+            event(2, 15.2, EventType::ChampionKill),
         ];
 
         let notices = run_with(
             &config(dir.path()),
-            vec![started(600.0), ended(events)],
+            vec![started(), ended(events)],
             |_, path| fake_recording(path, false),
         );
 
@@ -506,10 +512,10 @@ mod tests {
         );
         assert!((saved.duration_sec - 20.0).abs() < 0.2, "{saved:?}");
         assert!(saved.thumbnail_path.is_some());
-        // Kill sprzed nagrania odpada.
+        // Kill spoza nagrania odpada.
         assert_eq!(saved.events.len(), 1);
         let time = saved.events[0].time_sec;
-        assert_eq!(time, 15.0);
+        assert!((15.0..=15.2).contains(&time), "{time}");
         assert_eq!(saved.clip_windows.len(), 1);
         assert_eq!(saved.clip_windows[0].start_sec, time - 3.0);
         assert!(saved.clip_windows[0].end_sec <= saved.duration_sec);
@@ -520,7 +526,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let notices = run_with(
             &config(dir.path()),
-            vec![started(1.0), ended(Vec::new())],
+            vec![started(), ended(Vec::new())],
             |_, path| fake_recording(path, true),
         );
         assert!(
@@ -536,12 +542,7 @@ mod tests {
         let attempts = Cell::new(0);
         let notices = run_with(
             &config(dir.path()),
-            vec![
-                started(1.0),
-                ended(Vec::new()),
-                started(1.0),
-                ended(Vec::new()),
-            ],
+            vec![started(), ended(Vec::new()), started(), ended(Vec::new())],
             |_, path| {
                 attempts.set(attempts.get() + 1);
                 fs::write(path, "").unwrap();
@@ -575,19 +576,24 @@ mod tests {
 
     #[test]
     fn events_are_moved_to_recording_time() {
-        let events = vec![
-            event(1, 9.0, EventType::ChampionKill),
-            event(2, 10.0, EventType::Death),
-            event(3, 40.0, EventType::UltimateUsed),
-            event(4, 108.0, EventType::Assist),
-            event(5, 111.0, EventType::Assist),
-        ];
+        let origin = Instant::now();
+        let started = origin + Duration::from_secs(10);
+        let events = timed(
+            origin,
+            vec![
+                event(1, 9.0, EventType::ChampionKill),
+                event(2, 10.0, EventType::Death),
+                event(3, 40.0, EventType::UltimateUsed),
+                event(4, 108.0, EventType::Assist),
+                event(5, 111.0, EventType::Assist),
+            ],
+        );
         let recorded = |track_ultimates| {
             let config = AppConfig {
                 track_ultimates,
                 ..AppConfig::default()
             };
-            let (events, windows) = recorded_events(&config, events.clone(), 10.0, 100.0);
+            let (events, windows) = recorded_events(&config, events.clone(), started, 100.0);
             let events: Vec<_> = events.iter().map(|e| (e.id, e.time_sec)).collect();
             let windows: Vec<_> = windows.iter().map(|w| (w.start_sec, w.end_sec)).collect();
             (events, windows)
@@ -660,12 +666,12 @@ mod tests {
     fn actions_mode_leaves_only_replays() {
         let dir = tempdir().unwrap();
         let events = vec![
-            event(1, 605.0, EventType::ChampionKill),
-            event(2, 614.0, EventType::Death),
+            event(1, 5.2, EventType::ChampionKill),
+            event(2, 14.2, EventType::Death),
         ];
         let notices = run_with(
             &actions_config(dir.path()),
-            vec![started(600.0), ended(events)],
+            vec![started(), ended(events)],
             |_, path| fake_recording(path, false),
         );
 
@@ -676,13 +682,14 @@ mod tests {
         let spans: Vec<_> = saved
             .clip_windows
             .iter()
-            .map(|w| (w.start_sec, w.end_sec))
+            .map(|w| (w.start_sec, w.end_sec.round()))
             .collect();
         assert_eq!(spans, [(2.0, 8.0), (11.0, 17.0)]);
         for window in &saved.clip_windows {
             let path = Path::new(window.path.as_ref().unwrap());
             let length = ffmpeg::media_duration(path).unwrap();
-            assert!((length - 6.0).abs() < 0.6, "{length}");
+            let expected = window.end_sec - window.start_sec;
+            assert!((length - expected).abs() < 0.6, "{length}");
             let folder = path.parent().unwrap().parent().unwrap();
             assert!(!folder.join("mecz.mkv").exists());
         }
@@ -693,7 +700,7 @@ mod tests {
         let dir = tempdir().unwrap();
         run_with(
             &actions_config(dir.path()),
-            vec![started(600.0), ended(Vec::new())],
+            vec![started(), ended(Vec::new())],
             |_, path| fake_recording(path, false),
         );
         let saved = library::list_matches(dir.path()).unwrap().remove(0);
@@ -707,8 +714,8 @@ mod tests {
         let notices = run_with(
             &actions_config(dir.path()),
             vec![
-                started(600.0),
-                ended(vec![event(1, 605.0, EventType::ChampionKill)]),
+                started(),
+                ended(vec![event(1, 5.2, EventType::ChampionKill)]),
             ],
             |_, path| fake_recording(path, true),
         );
@@ -790,16 +797,12 @@ mod tests {
                 replay_seconds: 5,
                 ..config(dir.path())
             };
-            let notices = run_with(
-                &config,
-                vec![started(600.0), ended(Vec::new())],
-                |_, path| {
-                    let mut recording = fake_recording(path, false)?;
-                    // Nagranie w teście „zaczyna się” przed chwilą, a trwa 20 s.
-                    recording.marks = vec![Instant::now() + Duration::from_secs(12)];
-                    Ok(recording)
-                },
-            );
+            let notices = run_with(&config, vec![started(), ended(Vec::new())], |_, path| {
+                let mut recording = fake_recording(path, false)?;
+                // Nagranie w teście „zaczyna się” przed chwilą, a trwa 20 s.
+                recording.marks = vec![Instant::now() + Duration::from_secs(12)];
+                Ok(recording)
+            });
             assert!(matches!(notices[..], [SessionEvent::Saved]), "{notices:?}");
             let clips = library::list_clips(dir.path()).unwrap();
             let [clip] = &clips[..] else {
