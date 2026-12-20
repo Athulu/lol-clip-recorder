@@ -78,5 +78,8 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Ryzyko:** zmierzono ją na jednym laptopie z NVIDIĄ. Mikrofonu nie dało się zmierzyć tak jak dźwięku gry.
   - **Jak sprawdzić:** w powtórce porównaj dźwięk umiejętności z obrazem, na każdym komputerze osobno.
 - [ ] **Aktualizacja z ustawień (1.2.0)**
-  - **Ryzyko:** pobieranie sprawdzono na prawdziwym release, ale nie uruchomienie instalatora i ponowny start aplikacji. Da się to sprawdzić dopiero, gdy wyjdzie wersja nowsza niż 1.2.0.
+  - **Ryzyko:** pobieranie sprawdzono na prawdziwym release, ale nie uruchomienie instalatora i ponowny start aplikacji. Pierwsza okazja to aktualizacja z 1.2.0 do 1.2.1.
   - **Jak sprawdzić:** w ustawieniach wybierz „Sprawdź aktualizacje” i „Zaktualizuj”. Po chwili powinna ruszyć nowa wersja z tymi samymi nagraniami i ustawieniami.
+- [ ] **Łączenie bliskich akcji (1.2.1)**
+  - **Ryzyko:** sprawdzono je testami i na czasach akcji z 14 meczów, ale nie na meczu nagranym tą wersją.
+  - **Jak sprawdzić:** po meczu z kilkoma walkami obejrzyj powtórki. Każda powinna zaczynać się 15 s przed pierwszą akcją, a między kolejnymi powinno być więcej niż 10 s przerwy.

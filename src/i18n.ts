@@ -121,6 +121,7 @@ const pl = {
   "settings.before": "Sekundy przed akcją",
   "settings.after": "Sekundy po akcji",
   "settings.merge": "Łączenie akcji (sekundy)",
+  "settings.mergeHint": "Najdłuższa przerwa między klipami, które mają być jednym filmem",
   "settings.range": "Podaj liczbę całkowitą od {min} do {max}.",
   "settings.ultimates": "Śledź użycie ulta",
   "settings.replay": "Powtórka na żądanie",
@@ -164,6 +165,8 @@ const pl = {
   "error.file_not_found": "Nie ma już tego pliku: {file}",
   "error.incomplete_replay":
     "Powtórka {file} jest niepełna, więc pełne nagranie meczu zostało zachowane",
+  "error.action_outside_replays":
+    "Nie wszystkie akcje zmieściły się w powtórkach, więc pełne nagranie meczu zostało zachowane",
   "error.invalid_hotkey": "Niepoprawny skrót powtórki: {key}",
   "error.hotkey_taken":
     "Skrót {key} zajmuje inny program, więc powtórki na żądanie nie działają w tym meczu. Samo nagrywanie trwa. Inny skrót wybierzesz w Ustawieniach.",
@@ -300,6 +303,7 @@ const en: Record<TextKey, string> = {
   "settings.before": "Seconds before an action",
   "settings.after": "Seconds after an action",
   "settings.merge": "Merge actions (seconds)",
+  "settings.mergeHint": "The longest gap between clips that should become one video",
   "settings.range": "Enter a whole number from {min} to {max}.",
   "settings.ultimates": "Track ultimate use",
   "settings.replay": "Replay on demand",
@@ -343,6 +347,8 @@ const en: Record<TextKey, string> = {
   "error.file_not_found": "This file no longer exists: {file}",
   "error.incomplete_replay":
     "The replay {file} is incomplete, so the full match recording was kept",
+  "error.action_outside_replays":
+    "Some actions did not fit into the replays, so the full match recording was kept",
   "error.invalid_hotkey": "Invalid replay shortcut: {key}",
   "error.hotkey_taken":
     "Another program uses the {key} shortcut, so replays on demand do not work in this match. The recording itself continues. You can choose another shortcut in Settings.",

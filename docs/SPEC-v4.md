@@ -2,11 +2,11 @@
 
 | | |
 | --- | --- |
-| Stan | propozycja, czeka na akceptację |
+| Stan | wdrożone w 1.2.1, z łączeniem przy przerwie do 10 s |
 | Data | 2026-12-20 |
 | Dotyczy punktów | AKC-3, AKC-4, ZAP-4, ZAP-5 w [SPECYFIKACJA.md](SPECYFIKACJA.md) |
 
-Nic z rozdziału 3 nie jest jeszcze w aplikacji. Po wdrożeniu zasady trafią do `SPECYFIKACJA.md`.
+To zapis analizy i decyzji. Obowiązujące zasady są w `SPECYFIKACJA.md`, a „dziś” oznacza tu wersję 1.2.0.
 
 ## 1. Zgłoszone problemy
 

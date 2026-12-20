@@ -280,7 +280,10 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
           <Panel title={t("settings.detection")}>
             {secondsField("seconds_before", t("settings.before"))}
             {secondsField("seconds_after", t("settings.after"))}
-            {secondsField("merge_window", t("settings.merge"))}
+            <div>
+              {secondsField("merge_window", t("settings.merge"))}
+              <p className="mt-1 text-xs text-slate-400">{t("settings.mergeHint")}</p>
+            </div>
             <Toggle
               label={t("settings.ultimates")}
               checked={config.track_ultimates}

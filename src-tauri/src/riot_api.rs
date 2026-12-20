@@ -264,8 +264,9 @@ pub fn parse_game_data(
     })
 }
 
-/// Łączy zdarzenia w okna akcji. Zdarzenie nie później niż `merge_window_s` po końcu
-/// bieżącego okna wydłuża je, a późniejsze otwiera nowe. Kolejność wejścia jest dowolna.
+/// Łączy zdarzenia w okna akcji. Zdarzenie dołącza do bieżącego okna, gdy jego własny klip
+/// zacząłby się przed końcem tego okna albo najwyżej `merge_window_s` po nim. Kolejność
+/// wejścia jest dowolna.
 pub fn merge_events(
     events: &[GameEvent],
     before_s: u64,
@@ -277,14 +278,16 @@ pub fn merge_events(
 
     let mut windows: Vec<ClipWindow> = Vec::new();
     for event in sorted {
+        let start_sec = (event.time_sec - before_s as f64).max(0.0);
         let end_sec = event.time_sec + after_s as f64;
         match windows.last_mut() {
-            Some(window) if event.time_sec <= window.end_sec + merge_window_s as f64 => {
+            // Plik zaczyna się na pełnej sekundzie, więc przerwa jest liczona od niej.
+            Some(window) if start_sec.floor() <= window.end_sec + merge_window_s as f64 => {
                 window.end_sec = end_sec;
                 window.events.push(event);
             }
             _ => windows.push(ClipWindow {
-                start_sec: (event.time_sec - before_s as f64).max(0.0),
+                start_sec,
                 end_sec,
                 events: vec![event],
                 ..ClipWindow::default()
@@ -745,11 +748,47 @@ mod tests {
 
     #[test]
     fn merge_window_boundary_and_start_clamp() {
-        // Pierwsze okno kończy się w 15 s, więc granica łączenia to 25 s.
+        // Pierwsze okno kończy się w 15 s, więc klip zaczynający się do 25 s jest dołączany.
         let at = |second| merge_events(&[event_at(1, 5.0), event_at(2, second)], 15, 10, 10);
-        assert_eq!(bounds(&at(25.0)), [(0.0, 35.0, 2)]);
-        assert_eq!(at(25.1).len(), 2);
+        assert_eq!(bounds(&at(40.0)), [(0.0, 50.0, 2)]);
+        assert_eq!(bounds(&at(41.0)), [(0.0, 15.0, 1), (26.0, 51.0, 1)]);
         assert!(merge_events(&[], 15, 10, 10).is_empty());
+    }
+
+    #[test]
+    fn overlapping_clips_join_even_without_allowed_gap() {
+        let at = |second| merge_events(&[event_at(1, 100.0), event_at(2, second)], 15, 10, 0);
+        // Pierwszy klip kończy się w 110 s, a plik drugiego zaczyna się na pełnej sekundzie.
+        assert_eq!(bounds(&at(124.0)), [(85.0, 134.0, 2)]);
+        assert_eq!(bounds(&at(125.9)), [(85.0, 135.9, 2)]);
+        assert_eq!(bounds(&at(126.0)), [(85.0, 110.0, 1), (111.0, 136.0, 1)]);
+    }
+
+    #[test]
+    fn every_event_has_full_margins_in_exactly_one_window() {
+        // Powtarzalny ciąg nieregularnych odstępów od 0 do 59,9 s.
+        let mut seed = 7_u64;
+        let mut time = 0.0;
+        let events: Vec<GameEvent> = (1..=400)
+            .map(|id| {
+                seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+                time += (seed / 65_536 % 600) as f64 / 10.0;
+                event_at(id, time)
+            })
+            .collect();
+        for gap in [0, 5, 10] {
+            let windows = merge_events(&events, 15, 10, gap);
+            assert_eq!(windows.iter().map(|w| w.events.len()).sum::<usize>(), 400);
+            for window in &windows {
+                for event in &window.events {
+                    assert!(window.start_sec <= (event.time_sec - 15.0).max(0.0));
+                    assert!(window.end_sec >= event.time_sec + 10.0);
+                }
+            }
+            for pair in windows.windows(2) {
+                assert!(pair[1].start_sec.floor() > pair[0].end_sec + gap as f64);
+            }
+        }
     }
 
     #[test]

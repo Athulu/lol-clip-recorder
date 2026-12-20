@@ -91,6 +91,7 @@ impl From<LibraryError> for ErrorInfo {
             LibraryError::IncompleteReplay(file) => {
                 Self::new("incomplete_replay").with("file", file)
             }
+            LibraryError::ActionOutsideReplays(_) => Self::new("action_outside_replays"),
             LibraryError::Io { path, source } => Self::new("file_access")
                 .with("path", path.display())
                 .with("detail", source),

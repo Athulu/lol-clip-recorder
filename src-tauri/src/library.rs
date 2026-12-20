@@ -30,6 +30,8 @@ pub enum LibraryError {
     FileNotFound(String),
     /// Wycięta powtórka ma inną długość, niż powinna.
     IncompleteReplay(String),
+    /// Zachowywana akcja z tej sekundy nagrania nie trafiłaby do żadnej powtórki.
+    ActionOutsideReplays(f64),
     Io {
         path: PathBuf,
         source: io::Error,
@@ -45,6 +47,9 @@ impl fmt::Display for LibraryError {
             Self::MatchNotFound(id) => write!(f, "Nie znaleziono nagrania meczu {id}"),
             Self::FileNotFound(file) => write!(f, "Nie ma pliku {file}"),
             Self::IncompleteReplay(file) => write!(f, "Powtórka {file} jest niepełna"),
+            Self::ActionOutsideReplays(time_sec) => {
+                write!(f, "Akcja z {time_sec:.0} s nie trafiła do żadnej powtórki")
+            }
             Self::Io { path, source } => {
                 write!(f, "Błąd dostępu do {}: {source}", path.display())
             }
@@ -65,7 +70,8 @@ impl std::error::Error for LibraryError {
             Self::InvalidId(_)
             | Self::MatchNotFound(_)
             | Self::FileNotFound(_)
-            | Self::IncompleteReplay(_) => None,
+            | Self::IncompleteReplay(_)
+            | Self::ActionOutsideReplays(_) => None,
         }
     }
 }

@@ -2,14 +2,14 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.2.1 (jeszcze niewydana; ostatnia wydana to 1.2.0) |
+| Opisuje wersję | 1.2.1 |
 | Ostatnia zmiana | 2026-12-20 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
 
 - **Zgłaszanie błędu:** wystarczy podać numer punktu, np. „NAG-4 nie działa”. Najpierw warto zajrzeć do [znanych ograniczeń](#14-znane-ograniczenia).
 - **Aktualizowanie:** każda zmiana działania aplikacji zmienia też ten plik, w tym samym commicie. Poprawia się właściwy punkt i dopisuje wiersz w [historii zmian](#16-historia-zmian). Numerów usuniętych punktów nie używa się ponownie.
-- **Starsze dokumenty:** `SPEC.md`, `SPEC-v2.md` i `SPEC-v3.md` to historia decyzji. Gdy mówią co innego, obowiązuje ten plik. `SPEC-v4.md` to propozycja zmian, która jeszcze nie działa w aplikacji.
+- **Starsze dokumenty:** `SPEC.md`, `SPEC-v2.md`, `SPEC-v3.md` i `SPEC-v4.md` to historia decyzji. Gdy mówią co innego, obowiązuje ten plik.
 
 ## Spis treści
 
@@ -64,7 +64,7 @@ Aplikacja dla Windows sama nagrywa mecze League of Legends, znajduje w nich akcj
 
 - **AKC-2.** Cele zdobyte przez drużynę bez udziału gracza nie są akcją.
 - **AKC-3.** Każda akcja tworzy okno od 15 s przed nią do 10 s po niej. Obie wartości można zmienić.
-- **AKC-4.** Kolejna akcja przedłuża okno, jeśli wydarzy się przed jego końcem albo najwyżej 10 s po nim („Łączenie akcji”). Późniejsza otwiera nowe okno.
+- **AKC-4.** Kolejna akcja dołącza do okna, gdy jej własny klip zacząłby się przed końcem tego okna albo najwyżej 10 s po nim („Łączenie akcji”). W innym przypadku otwiera nowe okno. Nachodzące na siebie klipy łączą się zawsze, także przy wartości 0. Zasada jest taka sama w obu trybach.
 - **AKC-5.** Okno nie wychodzi poza początek ani koniec nagrania.
 - **AKC-6.** Wyłączenie „Śledź użycie ulta” całkiem pomija ulty.
 - **AKC-7.** Okno trafia w prawdziwą chwilę akcji także wtedy, gdy zegar gry stał, np. na ekranie ładowania albo w trakcie pauzy.
@@ -107,9 +107,9 @@ Aplikacja dla Windows sama nagrywa mecze League of Legends, znajduje w nich akcj
 - **ZAP-1.** W trakcie gry zawsze nagrywany jest cały mecz. Ustawienie „Co zachować po meczu” decyduje, co zostaje.
 - **ZAP-2.** **Tylko akcje** (domyślnie): z nagrania wycinane są powtórki, a pełne nagranie jest usuwane.
 - **ZAP-3.** **Cały mecz:** zostaje pełne nagranie. Jako osobne pliki zapisują się tylko powtórki ze skrótu. Powtórkę akcji można zapisać później przyciskiem (WID-6).
-- **ZAP-4.** W trybie „Tylko akcje” zostaje każde okno z choć jedną akcją zaznaczoną w „Zachowuj akcje”. Kradzież smoka, Eldera lub Barona zostaje zawsze.
-- **ZAP-5.** Nakładające się okna akcji tworzą jedną powtórkę. Powtórki ze skrótu zawsze są osobno.
-- **ZAP-6.** Pełne nagranie znika dopiero wtedy, gdy wszystkie powtórki istnieją i mają właściwą długość (z dokładnością do 1,5 s). Gdy coś się nie uda, zostaje w całości, a aplikacja pokazuje komunikat.
+- **ZAP-4.** W trybie „Tylko akcje” powtórki powstają tylko z akcji zaznaczonych w „Zachowuj akcje” i z każdej kradzieży smoka, Eldera lub Barona. Odznaczone akcje nie tworzą powtórek ani ich nie wydłużają.
+- **ZAP-5.** Okna akcji nie nakładają się na siebie (AKC-4). Powtórki ze skrótu zawsze są osobno.
+- **ZAP-6.** Pełne nagranie znika dopiero wtedy, gdy każda zachowywana akcja mieści się w którejś powtórce, a wszystkie powtórki istnieją i mają właściwą długość (z dokładnością do 1,5 s). Gdy coś się nie uda, zostaje w całości, a aplikacja pokazuje komunikat.
 - **ZAP-7.** Mecz bez zachowanych akcji i bez użycia skrótu zostaje na liście bez filmu, z napisem „Brak akcji”.
 - **ZAP-8.** Wycinanie nie koduje filmu ponownie, więc nie pogarsza jakości.
 
@@ -248,8 +248,8 @@ To nie są nowe błędy. Każde można zmienić, jeśli będzie przeszkadzać.
 
 Pełna lista prób ręcznych jest w [TEST.md](TEST.md). Najważniejsze:
 
-- początek nagrania i czas akcji w prawdziwym meczu po poprawce (MECZ-2, AKC-7); zasadę sprawdzono na danych z trwającego meczu,
-- uruchomienie instalatora z przycisku „Zaktualizuj” (APL-5); da się to sprawdzić dopiero przy wersji nowszej niż 1.2.0,
+- łączenie bliskich akcji w prawdziwym meczu (AKC-4); sprawdzono je testami i policzono na akcjach z 14 meczów,
+- uruchomienie instalatora z przycisku „Zaktualizuj” (APL-5); pierwsza okazja to aktualizacja z 1.2.0 do 1.2.1,
 - zgodność mikrofonu z obrazem (DZW-7) i zgodność dźwięku na innych komputerach,
 - nagrywanie na komputerach z kartą Intel lub z jedną kartą graficzną (NAG-4).
 
@@ -281,7 +281,8 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
-| 1.2.1 | niewydana | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |
+| 1.2.1 | 2026-12-20 | Bliskie akcje tworzą jeden klip. Pełne nagranie nie znika, gdy jakaś akcja nie trafiła do powtórek | AKC-4, ZAP-4, ZAP-5, ZAP-6 |
+| 1.2.1 | 2026-12-20 | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |
 | 1.2.0 | 2026-12-20 | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
 | 1.2.0 | 2026-12-20 | Aktualizacja z ustawień. Powstała ta specyfikacja | APL-4 do APL-7 |
 | 1.1.2 | 2026-12-20 | Dźwięk zgodny z obrazem | DZW-7, DZW-8 |

@@ -200,7 +200,10 @@ fn finish<R: Recording>(
     if let (Ok(metadata), true) = (&saved, completed_at.is_some()) {
         let cut = match config.recording_mode {
             RecordingMode::Full => save_manual_replays(&files, metadata),
-            RecordingMode::Actions => keep_only_actions(&files, metadata, &config.keep_events),
+            RecordingMode::Actions => {
+                let windows = replay_windows(&config, metadata);
+                keep_only_actions(&files, metadata, windows, &config.keep_events)
+            }
         };
         if let Err(err) = cut {
             notify(SessionEvent::Failed(err.into()));
@@ -251,8 +254,14 @@ fn recorded_events(
             (time_sec <= duration_sec).then_some(GameEvent { time_sec, ..event })
         })
         .collect();
+    let windows = action_windows(config, &events, duration_sec);
+    (events, windows)
+}
+
+/// Okna akcji według ustawień, przycięte do końca nagrania.
+fn action_windows(config: &AppConfig, events: &[GameEvent], duration_sec: f64) -> Vec<ClipWindow> {
     let mut windows = merge_events(
-        &events,
+        events,
         config.seconds_before,
         config.seconds_after,
         config.merge_window,
@@ -260,7 +269,7 @@ fn recorded_events(
     for window in &mut windows {
         window.end_sec = window.end_sec.min(duration_sec);
     }
-    (events, windows)
+    windows
 }
 
 /// Okna kończące się w chwilach naciśnięcia klawisza. Naciśnięcie w pierwszej sekundzie
@@ -276,11 +285,10 @@ fn manual_windows(
         .filter(|mark| *mark >= 1.0)
         .map(|end_sec| {
             let start_sec = (end_sec - seconds as f64).max(0.0);
-            let inside = |event: &&GameEvent| (start_sec..=end_sec).contains(&event.time_sec);
             ClipWindow {
                 start_sec,
                 end_sec,
-                events: events.iter().filter(inside).cloned().collect(),
+                events: events_between(events, start_sec, end_sec),
                 kind: WindowKind::Manual,
                 ..ClipWindow::default()
             }
@@ -304,9 +312,12 @@ fn save_manual_replays(files: &MatchFiles, metadata: &MatchMetadata) -> Result<(
 fn keep_only_actions(
     files: &MatchFiles,
     full: &MatchMetadata,
+    mut windows: Vec<ClipWindow>,
     keep: &[EventType],
 ) -> Result<(), LibraryError> {
-    let mut windows = kept_windows(&full.clip_windows, keep);
+    if let Some(event) = missing_action(&full.events, &windows, keep) {
+        return Err(LibraryError::ActionOutsideReplays(event.time_sec));
+    }
     library::cut_replays(files, &mut windows, |_| true)?;
     let actions = MatchMetadata {
         clip_windows: windows,
@@ -326,38 +337,54 @@ fn keep_only_actions(
     replaced
 }
 
-/// Okna z choć jedną zachowywaną akcją. Nakładające się są łączone, aby nie zapisywać obrazu
-/// podwójnie; powtórki z klawisza zawsze zostają osobno.
-fn kept_windows(windows: &[ClipWindow], keep: &[EventType]) -> Vec<ClipWindow> {
-    let kept = |event: &GameEvent| event.stolen || keep.contains(&event.event_type);
-    let mut result: Vec<ClipWindow> = Vec::new();
-    // Położenie ostatniego automatycznego okna w `result`.
-    let mut last_auto: Option<usize> = None;
-    for window in windows {
-        // Plik zaczyna się na pełnej sekundzie, więc okno też.
-        let window = ClipWindow {
-            start_sec: window.start_sec.floor(),
-            ..window.clone()
-        };
-        if window.kind == WindowKind::Manual {
-            result.push(window);
-            continue;
-        }
-        if !window.events.iter().any(kept) {
-            continue;
-        }
-        match last_auto.map(|index| &mut result[index]) {
-            Some(last) if window.start_sec <= last.end_sec => {
-                last.end_sec = last.end_sec.max(window.end_sec);
-                last.events.extend(window.events);
-            }
-            _ => {
-                last_auto = Some(result.len());
-                result.push(window);
-            }
-        }
+fn is_kept(event: &GameEvent, keep: &[EventType]) -> bool {
+    event.stolen || keep.contains(&event.event_type)
+}
+
+/// Okna do wycięcia w trybie „Tylko akcje”. Powstają tylko z zachowywanych akcji, aby
+/// pozostałe ich nie wydłużały. Powtórki z klawisza zawsze zostają osobno.
+fn replay_windows(config: &AppConfig, full: &MatchMetadata) -> Vec<ClipWindow> {
+    let kept: Vec<GameEvent> = full
+        .events
+        .iter()
+        .filter(|event| is_kept(event, &config.keep_events))
+        .cloned()
+        .collect();
+    let mut windows = action_windows(config, &kept, full.duration_sec);
+    for window in &mut windows {
+        // Na filmie widać też niezachowywane akcje, które wypadły w jego trakcie.
+        window.events = events_between(&full.events, window.start_sec, window.end_sec);
     }
-    result
+    let is_manual = |window: &&ClipWindow| window.kind == WindowKind::Manual;
+    windows.extend(full.clip_windows.iter().filter(is_manual).cloned());
+    for window in &mut windows {
+        // Plik zaczyna się na pełnej sekundzie, więc okno też.
+        window.start_sec = window.start_sec.floor();
+    }
+    windows.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
+    windows
+}
+
+/// Pierwsza zachowywana akcja, której nie obejmuje żadna powtórka akcji.
+fn missing_action<'a>(
+    events: &'a [GameEvent],
+    windows: &[ClipWindow],
+    keep: &[EventType],
+) -> Option<&'a GameEvent> {
+    let covered = |event: &GameEvent| {
+        windows.iter().any(|window| {
+            window.kind == WindowKind::Auto
+                && (window.start_sec..=window.end_sec).contains(&event.time_sec)
+        })
+    };
+    events
+        .iter()
+        .find(|event| is_kept(event, keep) && !covered(event))
+}
+
+fn events_between(events: &[GameEvent], start_sec: f64, end_sec: f64) -> Vec<GameEvent> {
+    let inside = |event: &&GameEvent| (start_sec..=end_sec).contains(&event.time_sec);
+    events.iter().filter(inside).cloned().collect()
 }
 
 /// Zapisuje metadane przed miniaturką, aby jej błąd nie ukrył nagrania w historii.
@@ -600,7 +627,7 @@ mod tests {
         };
         let (events, windows) = recorded(true);
         assert_eq!(events, [(2, 0.0), (3, 30.0), (4, 98.0)]);
-        assert_eq!(windows, [(0.0, 10.0), (15.0, 40.0), (83.0, 100.0)]);
+        assert_eq!(windows, [(0.0, 40.0), (83.0, 100.0)]);
         assert_eq!(recorded(false).0, [(2, 0.0), (4, 98.0)]);
     }
 
@@ -615,42 +642,78 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_windows_are_joined_and_unwanted_dropped() {
+    fn replays_are_built_only_from_kept_actions() {
         use EventType::{Assist, BaronKill, ChampionKill, Death};
-        let mut steal = window(200.0, 225.0, &[BaronKill]);
-        steal.events[0].stolen = true;
-        let manual = ClipWindow {
-            kind: WindowKind::Manual,
-            ..window(12.5, 27.5, &[])
+        let steal = GameEvent {
+            stolen: true,
+            ..event(5, 200.4, BaronKill)
         };
-        let windows = [
-            window(10.5, 40.2, &[ChampionKill]),
-            manual,
-            window(35.0, 60.0, &[Death, Assist]),
-            // Po zaokrągleniu do pełnej sekundy też nachodzi na poprzednie.
-            window(60.0, 85.0, &[Assist]),
-            window(100.0, 125.0, &[Death]),
-            steal,
-        ];
+        let full = MatchMetadata {
+            duration_sec: 205.0,
+            events: vec![
+                event(1, 30.6, ChampionKill),
+                event(2, 38.0, Assist),
+                event(3, 62.0, Assist),
+                event(4, 120.0, Death),
+                steal,
+            ],
+            clip_windows: vec![
+                window(15.6, 72.0, &[ChampionKill, Assist, Assist]),
+                ClipWindow {
+                    kind: WindowKind::Manual,
+                    ..window(22.5, 37.5, &[])
+                },
+            ],
+            ..MatchMetadata::default()
+        };
         let spans = |keep: &[EventType]| -> Vec<(f64, f64, usize)> {
-            let kept = kept_windows(&windows, keep);
+            let config = AppConfig {
+                keep_events: keep.to_vec(),
+                ..AppConfig::default()
+            };
+            let windows = replay_windows(&config, &full);
+            assert_eq!(missing_action(&full.events, &windows, keep), None);
             let span = |w: &ClipWindow| (w.start_sec, w.end_sec, w.events.len());
-            kept.iter().map(span).collect()
+            windows.iter().map(span).collect()
         };
+        let (manual, steal) = ((22.0, 37.5, 0), (185.0, 205.0, 1));
         assert_eq!(
             spans(&EventType::ALL),
-            [
-                (10.0, 85.0, 4),
-                (12.0, 27.5, 0),
-                (100.0, 125.0, 1),
-                (200.0, 225.0, 1)
-            ]
+            [(15.0, 72.0, 3), manual, (105.0, 130.0, 1), steal]
         );
-        assert_eq!(
-            spans(&[ChampionKill]),
-            [(10.0, 40.2, 1), (12.0, 27.5, 0), (200.0, 225.0, 1)]
+        // Asysty nie wydłużają klipu, ale pierwsza jest na nim widoczna.
+        assert_eq!(spans(&[ChampionKill]), [(15.0, 40.6, 2), manual, steal]);
+        assert_eq!(spans(&[]), [manual, steal]);
+    }
+
+    #[test]
+    fn action_outside_replays_keeps_full_recording() {
+        let dir = tempdir().unwrap();
+        let files = MatchFiles::create(dir.path(), "2026-12-19T12:00:00Z", "Vi").unwrap();
+        fake_recording(&files.video, false).unwrap();
+        let full = MatchMetadata {
+            id: "1".to_string(),
+            events: vec![
+                event(1, 3.0, EventType::Death),
+                event(2, 12.0, EventType::Assist),
+            ],
+            clip_windows: vec![window(1.0, 5.0, &[EventType::Death])],
+            ..MatchMetadata::default()
+        };
+        library::save_metadata(&files.metadata, &full).unwrap();
+        let cut =
+            |keep: &[EventType]| keep_only_actions(&files, &full, full.clip_windows.clone(), keep);
+
+        let result = cut(&EventType::ALL);
+        assert!(
+            matches!(result, Err(LibraryError::ActionOutsideReplays(time)) if time == 12.0),
+            "{result:?}"
         );
-        assert_eq!(spans(&[]), [(12.0, 27.5, 0), (200.0, 225.0, 1)]);
+        assert!(files.video.is_file());
+        assert!(!files.replays.exists());
+
+        cut(&[EventType::Death]).unwrap();
+        assert!(!files.video.exists());
     }
 
     fn actions_config(dir: &Path) -> AppConfig {
@@ -740,7 +803,8 @@ mod tests {
         };
         library::save_metadata(&files.metadata, &full).unwrap();
 
-        assert!(keep_only_actions(&files, &full, &EventType::ALL).is_err());
+        let windows = full.clip_windows.clone();
+        assert!(keep_only_actions(&files, &full, windows, &EventType::ALL).is_err());
 
         assert!(files.video.is_file());
         assert!(!files.replays.exists());
@@ -766,7 +830,8 @@ mod tests {
             .share_mode(1)
             .open(&files.video)
             .unwrap();
-        assert!(keep_only_actions(&files, &full, &EventType::ALL).is_err());
+        let windows = full.clip_windows.clone();
+        assert!(keep_only_actions(&files, &full, windows, &EventType::ALL).is_err());
         drop(lock);
         let saved = library::list_matches(dir.path()).unwrap().remove(0);
         assert_eq!(saved.recording_mode, RecordingMode::Full);
