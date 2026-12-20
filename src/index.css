@@ -53,6 +53,10 @@ body {
 }
 
 @keyframes player-flash {
+  40% {
+    opacity: 1;
+  }
+
   to {
     opacity: 0;
     transform: scale(1.25);

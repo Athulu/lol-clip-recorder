@@ -59,6 +59,7 @@ export default function VideoPlayer({
   const video = useRef<HTMLVideoElement>(null);
   const pendingSeek = useRef<number | null>(null);
   const cursor = useRef({ x: 0, y: 0 });
+  const usesKeyboard = useRef(false);
 
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -140,10 +141,27 @@ export default function VideoPlayer({
     return () => clearTimeout(timer);
   }, [fullscreen, moves]);
 
+  // Sprawdzane w chwili zaznaczenia, bo samo naciśnięcie klawisza włącza `:focus-visible`
+  // także na przycisku klikniętym myszą.
+  useEffect(() => {
+    const onFocus = (event: FocusEvent) => {
+      usesKeyboard.current = event.target instanceof Element && event.target.matches(":focus-visible");
+    };
+    const onBlur = () => {
+      usesKeyboard.current = false;
+    };
+    document.addEventListener("focusin", onFocus);
+    document.addEventListener("focusout", onBlur);
+    return () => {
+      document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusout", onBlur);
+    };
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // Elementy wybrane klawiaturą same używają spacji i strzałek.
-      if (event.defaultPrevented || document.activeElement?.matches(":focus-visible")) return;
+      if (event.defaultPrevented || usesKeyboard.current) return;
       const shortcut = shortcutFor(event);
       if (!shortcut) return;
       event.preventDefault();
@@ -171,6 +189,12 @@ export default function VideoPlayer({
     if (fullscreen) setMoves((count) => count + 1);
   };
 
+  /** Po przeciąganiu zakończonym poza filmem przeglądarka zgłasza zjechanie dopiero przy ruchu. */
+  const finishPress = ({ clientX: x, clientY: y }: PointerEvent) => {
+    const box = frame.current?.getBoundingClientRect();
+    if (box) setHovered(x >= box.left && x < box.right && y >= box.top && y < box.bottom);
+  };
+
   return (
     <div
       ref={frame}
@@ -179,6 +203,7 @@ export default function VideoPlayer({
       onPointerEnter={noticeMove}
       onPointerMove={noticeMove}
       onPointerLeave={() => setHovered(false)}
+      onPointerUp={finishPress}
       onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
       onBlur={() => setFocused(false)}
     >
@@ -215,7 +240,7 @@ export default function VideoPlayer({
       )}
       <div
         data-testid="player-controls"
-        className={`player-controls absolute inset-x-0 bottom-0 flex items-center px-2 text-white ${visible ? "" : "pointer-events-none opacity-0"}`}
+        className={`player-controls absolute inset-x-0 bottom-0 flex items-center px-2 text-white ${visible ? "" : "opacity-0"} ${fullscreen && !visible ? "pointer-events-none" : ""}`}
         // Kliknięcie nie przenosi zaznaczenia, więc spacja nadal steruje filmem.
         onMouseDown={(event) => event.preventDefault()}
       >

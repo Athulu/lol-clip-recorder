@@ -141,7 +141,7 @@ export default function PlayerView({
         </h2>
         <p className="text-sm text-slate-400">{formatDate(match.created_at)}</p>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)_calc(19rem+10px)] items-start gap-5">
         {source.path ? (
           <div>
             {failedPath === source.path && (
@@ -156,7 +156,7 @@ export default function PlayerView({
               key={source.path}
               ref={player}
               path={source.path}
-              className="max-h-[60vh]"
+              className="max-h-[min(60vh,calc(100vh-18rem))]"
               onTime={setCurrentTime}
               onError={() => setFailedPath(source.path)}
             />
@@ -205,7 +205,7 @@ export default function PlayerView({
             {windows.length === 0 ? t("player.noVideo") : t("player.missingReplay")}
           </p>
         )}
-        <aside className="max-h-[calc(100vh-9rem)] space-y-5 overflow-y-auto [scrollbar-gutter:stable]">
+        <aside className="max-h-[calc(100vh-10rem)] space-y-5 overflow-y-auto pr-2.5 [scrollbar-gutter:stable]">
           {clips.length > 0 && (
             <div>
               <PanelTitle text={t("player.myClips")} count={clips.length} className="text-kill" />
