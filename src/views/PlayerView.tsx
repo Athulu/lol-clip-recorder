@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   exportClip,
-  fileUrl,
   listClips,
   revealClip,
   revealReplay,
@@ -23,6 +22,7 @@ import ActionTile from "./ActionTile";
 import RevealButton from "./RevealButton";
 import Timeline from "./Timeline";
 import type { ToastMessage } from "./Toast";
+import VideoPlayer, { type VideoPlayerHandle } from "./VideoPlayer";
 
 interface PlayerViewProps {
   match: MatchMetadata;
@@ -46,8 +46,7 @@ export default function PlayerView({
   const source = replaySource(match, active);
   const { duration, offset } = source;
 
-  const video = useRef<HTMLVideoElement>(null);
-  const pendingSeek = useRef<number | null>(null);
+  const player = useRef<VideoPlayerHandle>(null);
   const [range, setRange] = useState(() =>
     actionsOnly ? { start: 0, end: duration } : initialRange(windows, duration),
   );
@@ -67,28 +66,12 @@ export default function PlayerView({
 
   useEffect(() => void loadClips(), [loadClips]);
 
-  /** W trakcie przewijania zapamiętuje tylko ostatni cel, aby przeciąganie się nie zacinało. */
-  const seek = (time: number) => {
-    const target = Math.min(Math.max(time, 0), duration);
-    setCurrentTime(target);
-    if (!video.current) return;
-    if (video.current.seeking) {
-      pendingSeek.current = target;
-    } else {
-      video.current.currentTime = target;
-    }
-  };
-
-  const finishSeek = () => {
-    const target = pendingSeek.current;
-    pendingSeek.current = null;
-    if (target !== null && video.current) video.current.currentTime = target;
-  };
+  const seek = (time: number) => player.current?.seek(Math.min(Math.max(time, 0), duration));
 
   const moveEdge = (edge: RangeEdge, time: number) => {
     const moved = dragEdge(range, edge, time, duration);
     setRange(moved);
-    video.current?.pause();
+    player.current?.pause();
     seek(moved[edge]);
   };
 
@@ -98,7 +81,6 @@ export default function PlayerView({
         seek(0);
         return;
       }
-      pendingSeek.current = null;
       setActive(index);
       setCurrentTime(0);
       setRange({ start: 0, end: replaySource(match, index).duration });
@@ -170,17 +152,12 @@ export default function PlayerView({
                 {t("player.failed", { path: source.path })}
               </p>
             )}
-            <video
+            <VideoPlayer
               key={source.path}
-              ref={video}
-              src={fileUrl(source.path)}
-              controls
-              preload="auto"
-              className="aspect-video max-h-[60vh] w-full rounded-lg bg-black"
-              onTimeUpdate={(event) => {
-                if (!event.currentTarget.seeking) setCurrentTime(event.currentTarget.currentTime);
-              }}
-              onSeeked={finishSeek}
+              ref={player}
+              path={source.path}
+              className="max-h-[60vh]"
+              onTime={setCurrentTime}
               onError={() => setFailedPath(source.path)}
             />
             <Timeline

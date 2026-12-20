@@ -14,6 +14,14 @@ import {
   withCurrent,
 } from "../src/settings.ts";
 import {
+  DEFAULT_VOLUME,
+  changeLevel,
+  controlsVisible,
+  parseVolume,
+  shortcutFor,
+  toggleMute,
+} from "../src/player.ts";
+import {
   dragEdge,
   eventColor,
   groupEvents,
@@ -26,6 +34,38 @@ import {
   windowRange,
 } from "../src/timeline.ts";
 import type { ClipWindow, GameEvent, MatchMetadata } from "../src/types.ts";
+
+test("kontrolki odtwarzacza widać tylko z kursorem na filmie", () => {
+  const away = { hovered: false, focused: false, dragging: false, fullscreen: false, idle: false };
+  assert.equal(controlsVisible(away), false);
+  assert.equal(controlsVisible({ ...away, hovered: true }), true);
+  assert.equal(controlsVisible({ ...away, dragging: true }), true);
+  assert.equal(controlsVisible({ ...away, focused: true }), true);
+  assert.equal(controlsVisible({ ...away, fullscreen: true }), true);
+  assert.equal(controlsVisible({ ...away, fullscreen: true, hovered: true, idle: true }), false);
+});
+
+test("głośność: zapis, wyciszenie i zakres", () => {
+  assert.deepEqual(parseVolume('{"level":0.3,"muted":true}'), { level: 0.3, muted: true });
+  for (const broken of [null, "", "{", "null", "5", '{"level":7}', '{"level":"1"}']) {
+    assert.deepEqual(parseVolume(broken), DEFAULT_VOLUME);
+  }
+  assert.deepEqual(toggleMute({ level: 0.3, muted: false }), { level: 0.3, muted: true });
+  assert.deepEqual(toggleMute({ level: 0.3, muted: true }), { level: 0.3, muted: false });
+  assert.deepEqual(toggleMute({ level: 0, muted: false }), { level: 0.5, muted: false });
+  assert.deepEqual(changeLevel(1.05), { level: 1, muted: false });
+  assert.deepEqual(changeLevel(-0.02), { level: 0, muted: false });
+});
+
+test("skróty odtwarzacza", () => {
+  const key = { code: "Space", repeat: false, ctrlKey: false, altKey: false, metaKey: false };
+  assert.equal(shortcutFor(key), "toggle");
+  assert.equal(shortcutFor({ ...key, repeat: true }), null);
+  assert.equal(shortcutFor({ ...key, code: "ArrowLeft", repeat: true }), "back");
+  assert.equal(shortcutFor({ ...key, code: "KeyF" }), "fullscreen");
+  assert.equal(shortcutFor({ ...key, code: "KeyF", ctrlKey: true }), null);
+  assert.equal(shortcutFor({ ...key, code: "KeyA" }), null);
+});
 
 test("czas trwania", () => {
   assert.equal(formatDuration(0), "00:00");

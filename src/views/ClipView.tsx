@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { fileUrl, revealClip } from "../backend";
+import { revealClip } from "../backend";
 import { errorText, formatDate, formatDuration } from "../format";
 import { t } from "../i18n";
 import type { ClipInfo } from "../types";
 import type { ToastMessage } from "./Toast";
+import VideoPlayer from "./VideoPlayer";
 
 interface ClipViewProps {
   clip: ClipInfo;
@@ -13,6 +14,8 @@ interface ClipViewProps {
 
 export default function ClipView({ clip, onBack, onToast }: ClipViewProps) {
   const [failed, setFailed] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const reveal = () =>
     revealClip(clip.id, clip.file).catch((err) =>
       onToast({ kind: "error", text: errorText(err) }),
@@ -47,13 +50,17 @@ export default function ClipView({ clip, onBack, onToast }: ClipViewProps) {
           {t("player.failed", { path: clip.path })}
         </p>
       )}
-      <video
-        src={fileUrl(clip.path)}
-        controls
+      <VideoPlayer
+        path={clip.path}
         autoPlay
-        className="native-timeline aspect-video max-h-[78vh] w-full rounded-lg bg-black"
+        className="max-h-[calc(100vh-12rem)]"
+        onTime={setTime}
+        onDuration={setDuration}
         onError={() => setFailed(true)}
       />
+      <p className="mt-2 text-sm tabular-nums">
+        {formatDuration(time)} / {formatDuration(duration)}
+      </p>
     </section>
   );
 }

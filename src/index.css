@@ -43,10 +43,20 @@ body {
   @apply bg-background text-slate-200 antialiased;
 }
 
-/* Oś czasu aplikacji zastępuje wbudowaną, która wraca dopiero na pełnym ekranie.
-   Klipy nie mają osi aplikacji, więc zachowują wbudowaną. */
-video:not(:fullscreen, .native-timeline)::-webkit-media-controls-timeline {
-  display: none;
+/* Bez tła pod kontrolkami, więc na jasnym obrazie odcina je cień. */
+.player-controls {
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9));
+}
+
+.player-flash {
+  animation: player-flash 400ms ease-out forwards;
+}
+
+@keyframes player-flash {
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
 }
 
 @layer components {
