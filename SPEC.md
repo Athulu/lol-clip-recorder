@@ -1,6 +1,6 @@
 # Projekt: LoL Clip Recorder (Własny odpowiednik Outplayed)
 
-> Zmiany z etapów 7–13 opisuje `SPEC-v2.md`. Tam, gdzie dokumenty się różnią, obowiązuje `SPEC-v2.md`.
+> Zmiany z etapów 7–13 opisuje `SPEC-v2.md`, a z etapów 14–16 `SPEC-v3.md`. Tam, gdzie dokumenty się różnią, obowiązuje nowszy.
 
 ## 1. Cel projektu (Co chcemy osiągnąć)
 Tworzymy ultralekką, prywatną aplikację desktopową na system Windows, która działa jak **Outplayed (Overwolf)** dla **League of Legends**, ale:

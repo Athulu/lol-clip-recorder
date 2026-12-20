@@ -1,6 +1,6 @@
 # LoL Clip Recorder: specyfikacja zmian v3
 
-Status: **do akceptacji, nic nie jest jeszcze zakodowane**. Data: 2026-12-20.
+Status: **zaakceptowana 2026-12-20, etapy 14–16 wdrożone**.
 
 Dokument uzupełnia `SPEC.md` i `SPEC-v2.md`. Zmiany dotyczą tylko wyglądu aplikacji: nagrywanie, pliki i ustawienia zostają bez zmian.
 
@@ -64,7 +64,7 @@ Wbudowany odtwarzacz obsługiwał klawiaturę, więc własny też musi.
 | `M` | wyciszenie |
 | `F` | pełny ekran |
 
-Skróty nie działają, gdy zaznaczony jest przycisk, suwak lub uchwyt osi czasu, bo te elementy same używają spacji i strzałek. Ikony mają opisy po polsku i angielsku, a po dojściu do nich klawiszem Tab są widoczne.
+Skróty nie działają, gdy przycisk, suwak lub uchwyt osi czasu został wybrany klawiszem Tab, bo te elementy same używają spacji i strzałek. Po kliknięciu myszą, np. w kafelek akcji, spacja steruje filmem. Ikony mają opisy po polsku i angielsku, a po dojściu do nich klawiszem Tab są widoczne.
 
 ## 3. Pasek przewijania obok „Moich klipów” i „Akcji”
 

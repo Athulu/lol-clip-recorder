@@ -71,3 +71,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Start nagrywania przy wygaszonym ekranie**
   - **Ryzyko:** gdy ekran jest wyłączony, Windows nie podaje obrazu i nagrywanie nie startuje po 15 sekundach prób. W trakcie gry ekran jest włączony.
   - **Jak sprawdzić:** nie wymaga osobnej próby. Jeśli pojawi się komunikat, że ffmpeg nie odpowiada, sprawdź, czy ekran nie był wygaszony.
+- [ ] **Własny odtwarzacz**
+  - **Ryzyko:** zasady sprawdzono z symulowaną myszą i klawiaturą. Dźwięku nikt nie odsłuchał.
+  - **Jak sprawdzić:** najedź na film i zjedź z niego, także podczas odtwarzania. Zmień głośność, uruchom aplikację ponownie i sprawdź, czy ją pamięta. Włącz pełny ekran i nie ruszaj myszą przez 2 sekundy.

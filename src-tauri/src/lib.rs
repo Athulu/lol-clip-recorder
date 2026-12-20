@@ -150,6 +150,10 @@ pub fn run() -> tauri::Result<()> {
         ])
         .setup(|app| {
             let handle = app.handle();
+            // Pasek tytułu pokazuje ikonę w około 16 pikselach, w których miecza nie widać.
+            for window in app.webview_windows().values() {
+                window.set_icon(tauri::include_image!("icons/32x32-mala.png"))?;
+            }
             let store = ConfigStore::new(
                 app.path().app_config_dir()?.join("config.json"),
                 app.path().video_dir()?.join("LoLClips"),
