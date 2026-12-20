@@ -12,7 +12,7 @@ import { iconUrl, useChampionIndex } from "../championIcons";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../format";
 import { t } from "../i18n";
 import type { ClipInfo, MatchMetadata } from "../types";
-import Icon, { type IconName } from "./Icon";
+import Icon from "./Icon";
 import MediaCard from "./MediaCard";
 import type { ToastMessage } from "./Toast";
 
@@ -20,13 +20,12 @@ export type HistoryTab = "matches" | "clips";
 
 interface HistoryViewProps {
   tab: HistoryTab;
-  onTab: (tab: HistoryTab) => void;
   onOpen: (match: MatchMetadata) => void;
   onOpenClip: (clip: ClipInfo) => void;
   onToast: (toast: ToastMessage) => void;
 }
 
-export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }: HistoryViewProps) {
+export default function HistoryView({ tab, onOpen, onOpenClip, onToast }: HistoryViewProps) {
   const [matches, setMatches] = useState<MatchMetadata[] | null>(null);
   const [clips, setClips] = useState<ClipInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,19 +59,6 @@ export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }:
 
   const reveal = (action: Promise<void>) =>
     void action.catch((err) => onToast({ kind: "error", text: errorText(err) }));
-
-  const tabButton = (name: HistoryTab, icon: IconName, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === name}
-      onClick={() => onTab(name)}
-      className={`-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-slate-400 hover:text-white aria-selected:text-white ${name === "clips" ? "aria-selected:border-kill" : "aria-selected:border-accent"}`}
-    >
-      <Icon name={icon} className={`size-4 ${name === "clips" ? "text-kill" : ""}`} />
-      {label}
-    </button>
-  );
 
   const matchCard = (match: MatchMetadata) => {
     const date = formatDate(match.created_at);
@@ -137,11 +123,7 @@ export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }:
   const cards = tab === "matches" ? matches?.map(matchCard) : clips?.map(clipCard);
   return (
     <section>
-      <h2 className="sr-only">{t("history.title")}</h2>
-      <div role="tablist" className="mb-4 flex gap-2 border-b border-edge">
-        {tabButton("matches", "match", t("history.matches", { count: matches?.length ?? "…" }))}
-        {tabButton("clips", "star", t("history.clips", { count: clips?.length ?? "…" }))}
-      </div>
+      <h2 className="sr-only">{t(tab === "matches" ? "nav.matches" : "nav.clips")}</h2>
       {error && (
         <div
           role="alert"

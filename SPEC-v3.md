@@ -108,12 +108,12 @@ Propozycje są już wpisane w specyfikację. Wystarczy wskazać te, które mają
 2. **Zmiana prędkości i obraz w obrazie.** Propozycja: znikają razem z menu.
 3. **Najmniejsza ikona.** Propozycja: w rozmiarach 16 i 24 pikseli bez miecza.
 
-## 8. Zmiany po etapie 16 (wersje 0.4.0–0.4.2)
+## 8. Zmiany po etapie 16 (wersje 0.4.0–0.5.0)
 
 Zgłoszone przez użytkownika po próbie wersji 0.3.0. W razie różnic ta sekcja jest ważniejsza niż wcześniejsze opisy, także w `SPEC.md` i `SPEC-v2.md`.
 
 - Przycisk usuwania na kafelku i powrót to same ikony. Każdy przycisk z napisem ma też ikonę (`src/views/Icon.tsx`).
-- Nagłówek zawiera tylko wyśrodkowane zakładki. Przewija się sama treść pod nim.
+- Okno nie ma paska Windows. Własny pasek (`src/views/TitleBar.tsx`) ma logo z nazwą i przyciski okna, a pod nim po lewej jest pasek ikon: Mecze, Moje klipy i na dole Ustawienia. Nazwy ikon widać po najechaniu. Przewija się sama treść.
 - Czasy zaznaczenia widać po najechaniu na oś czasu (albo przy fokusie z klawiatury). Licznik czasu pod filmem zniknął.
 - Ustawienia zapisują się przy każdej zmianie, a folder nagrań po wyjściu z pola. Błędne wartości nie trafiają do pliku.
 - „Przywróć domyślne” zostawia folder nagrań i pozwala cofnąć operację.

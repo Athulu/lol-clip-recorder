@@ -5,8 +5,12 @@ import type { EventType, GameEvent, Language } from "./types";
 
 const pl = {
   "nav.label": "Widoki",
-  "nav.history": "Historia",
+  "nav.matches": "Mecze",
+  "nav.clips": "Moje klipy",
   "nav.settings": "Ustawienia",
+  "window.minimize": "Minimalizuj",
+  "window.maximize": "Powiększ",
+  "window.restore": "Przywróć rozmiar",
   close: "Zamknij",
   cancel: "Anuluj",
   undo: "Cofnij",
@@ -37,9 +41,6 @@ const pl = {
   "windows.other": "{count} okien akcji",
   "windows.none": "Brak akcji",
 
-  "history.title": "Historia meczów",
-  "history.matches": "Mecze ({count})",
-  "history.clips": "Moje klipy ({count})",
   "history.empty": "Brak nagranych meczów",
   "history.emptyHint":
     "Zostaw aplikację włączoną i zagraj w League of Legends. Nagranie ruszy samo, a mecz pojawi się tutaj po zakończeniu.",
@@ -169,8 +170,12 @@ export type TextKey = keyof typeof pl;
 
 const en: Record<TextKey, string> = {
   "nav.label": "Views",
-  "nav.history": "History",
+  "nav.matches": "Matches",
+  "nav.clips": "My clips",
   "nav.settings": "Settings",
+  "window.minimize": "Minimize",
+  "window.maximize": "Maximize",
+  "window.restore": "Restore size",
   close: "Close",
   cancel: "Cancel",
   undo: "Undo",
@@ -201,9 +206,6 @@ const en: Record<TextKey, string> = {
   "windows.other": "{count} action windows",
   "windows.none": "No actions",
 
-  "history.title": "Match history",
-  "history.matches": "Matches ({count})",
-  "history.clips": "My clips ({count})",
   "history.empty": "No recorded matches",
   "history.emptyHint":
     "Keep the app running and play League of Legends. Recording starts on its own, and the match appears here once it ends.",
