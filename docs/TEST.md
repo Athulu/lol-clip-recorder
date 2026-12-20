@@ -13,15 +13,12 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Jak sprawdzić:** nagraj mecz w trybie bez ramek i na pełnym ekranie. Porównaj FPS z nagrywaniem i bez, a potem obejrzyj plik `.mkv`.
 - [ ] **Mikrofon**
   - **Ryzyko:** testy sprawdzają tylko argumenty i wybór urządzenia, bo nie nagrywają mikrofonu.
-  - **Jak sprawdzić:** nagraj kilka minut z `audio_mic: true` i posłuchaj ścieżki 2 (w VLC: Dźwięk → Ścieżka dźwiękowa → „Mikrofon”). Jeśli start zgłasza błąd, sprawdź dostęp aplikacji do mikrofonu w ustawieniach prywatności Windows.
+  - **Jak sprawdzić:** nagraj kilka minut z `audio_mic: true` i posłuchaj ścieżki „Mikrofon” (w VLC: Dźwięk → Ścieżka dźwiękowa). Jeśli start zgłasza błąd, sprawdź dostęp aplikacji do mikrofonu w ustawieniach prywatności Windows.
 - [ ] **Synchronizacja obrazu i dźwięku**
   - **Ryzyko:** obraz, dźwięk systemowy i mikrofon startują osobno, więc mogą być przesunięte względem siebie.
   - **Jak sprawdzić:** w nagraniu meczu porównaj dźwięk z obrazem na początku i po około 30 minutach, na obu ścieżkach.
 - [ ] **Zmiana słuchawek w trakcie nagrania**
   - **Jak sprawdzić:** podczas nagrywania przełącz domyślne urządzenie wyjściowe Windows. Dźwięk systemowy powinien wrócić w ciągu około sekundy.
-- [ ] **Mikrofon w wyeksportowanym klipie**
-  - **Ryzyko:** klip ma dwie osobne ścieżki, a większość odtwarzaczy i serwisów odtwarza tylko pierwszą, czyli dźwięk systemowy.
-  - **Jak sprawdzić:** wyślij klip tam, gdzie zwykle je udostępniasz. Jeśli brakuje głosu, trzeba dodać miksowanie ścieżek przy eksporcie.
 - [ ] **Automatyczne nagranie od początku do końca meczu**
   - **Ryzyko:** cały cykl sprawdzono tylko z udawanym API gry.
   - **Jak sprawdzić:** włącz aplikację przed meczem, zagraj i poczekaj kilka sekund po jego zakończeniu. W folderze nagrań powinien pojawić się folder `<dzień>\<godzina> <postać>` z plikiem `mecz.mkv` i podfolderem `dane`.
@@ -42,7 +39,7 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Jak sprawdzić:** po meczu zostaw otwartą Historię. Mecz powinien pojawić się sam, z właściwą ikoną, KDA, datą i liczbą okien akcji.
 - [ ] **Wybór mikrofonu w ustawieniach**
   - **Ryzyko:** nagrania z mikrofonem wybranym z listy nie sprawdzono.
-  - **Jak sprawdzić:** wybierz mikrofon z listy zamiast domyślnego, zapisz ustawienia, nagraj mecz i posłuchaj ścieżki 2.
+  - **Jak sprawdzić:** wybierz mikrofon z listy zamiast domyślnego, zapisz ustawienia, nagraj mecz i posłuchaj ścieżki „Mikrofon”.
 - [ ] **Odtwarzacz na nagraniu prawdziwego meczu**
   - **Ryzyko:** przewijanie, uchwyty i eksport sprawdzono w aplikacji na syntetycznym nagraniu 720p o długości 10 minut. Prawdziwy mecz jest dłuższy i ma większy plik.
   - **Jak sprawdzić:**
@@ -53,9 +50,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Początek wyciętego klipu**
   - **Ryzyko:** eksport bez ponownego kodowania tnie na klatkach kluczowych, które są co sekundę. W części odtwarzaczy klip może zacząć się do sekundy wcześniej, niż pokazuje uchwyt.
   - **Jak sprawdzić:** porównaj pierwszą klatkę klipu z klatką widoczną w aplikacji po ustawieniu uchwytu `Start`.
-- [ ] **Głos z mikrofonu w odtwarzaczu aplikacji**
-  - **Ryzyko:** odtwarzacz odtwarza jedną ścieżkę, czyli zwykle dźwięk systemowy. Mikrofon jest w nagraniu i w klipie, ale w aplikacji go nie słychać.
-  - **Jak sprawdzić:** odtwórz w aplikacji mecz nagrany z mikrofonem i zdecyduj, czy taki podgląd wystarcza.
 - [ ] **Przeniesienie starych nagrań**
   - **Ryzyko:** sprawdzono na kopiach dwóch prawdziwych meczów z klipami. Wszystkie nagrania przenoszą się dopiero przy pierwszym starcie nowej wersji.
   - **Jak sprawdzić:** po pierwszym uruchomieniu zajrzyj do folderu nagrań. Liczba meczów i klipów w historii powinna być taka jak wcześniej. Lista przeniesionych plików jest w `migracja.txt`.

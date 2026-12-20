@@ -53,7 +53,7 @@ Pushing a `v*` tag builds the installer on GitHub and publishes it as a release 
 
 Backend tests run with `cargo test` inside `src-tauri`.
 
-Built with [Tauri 2](https://tauri.app), Rust, React, TypeScript and Tailwind CSS. The design documents in [`docs`](docs) and code comments are in Polish.
+Built with [Tauri 2](https://tauri.app), Rust, React, TypeScript and Tailwind CSS. The [specification](docs/SPECYFIKACJA.md), other documents in [`docs`](docs) and code comments are in Polish.
 
 ## License
 

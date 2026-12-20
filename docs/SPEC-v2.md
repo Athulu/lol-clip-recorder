@@ -1,5 +1,7 @@
 # LoL Clip Recorder: specyfikacja zmian v2
 
+> **Dokument historyczny.** Aktualne działanie aplikacji opisuje [SPECYFIKACJA.md](SPECYFIKACJA.md). Gdy dokumenty się różnią, obowiązuje ona.
+
 Status: **zaakceptowana 2026-12-19, etapy 7–13 wdrożone**. To, co wymaga prawdziwej gry, jest na liście w `TEST.md`.
 
 Dokument uzupełnia `SPEC.md`. Tam, gdzie się różnią (układ folderu nagrań, lista enkoderów, pola modeli), obowiązuje ta wersja.

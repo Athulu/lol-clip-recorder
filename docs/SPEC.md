@@ -1,5 +1,7 @@
 # Projekt: LoL Clip Recorder (Własny odpowiednik Outplayed)
 
+> **Dokument historyczny.** Aktualne działanie aplikacji opisuje [SPECYFIKACJA.md](SPECYFIKACJA.md). Gdy dokumenty się różnią, obowiązuje ona.
+
 > Zmiany z etapów 7–13 opisuje `SPEC-v2.md`, a z etapów 14–16 `SPEC-v3.md`. Tam, gdzie dokumenty się różnią, obowiązuje nowszy.
 
 ## 1. Cel projektu (Co chcemy osiągnąć)
