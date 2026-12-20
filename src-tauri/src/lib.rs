@@ -11,6 +11,7 @@ pub mod models;
 pub mod riot_api;
 pub mod session;
 mod system_audio;
+pub mod update;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -27,6 +28,7 @@ use ffmpeg::{Capture, FfmpegError, Recorder};
 use hotkey::ReplayHotkey;
 use models::AppConfig;
 use session::{Recording, SessionEvent};
+use update::Updater;
 
 /// Zdarzenie dla frontendu: w historii pojawił się nowy mecz.
 const MATCH_SAVED: &str = "match-saved";
@@ -158,6 +160,8 @@ pub fn run() -> tauri::Result<()> {
             commands::save_config,
             commands::list_audio_devices,
             commands::get_encoders,
+            commands::check_update,
+            commands::install_update,
             commands::list_matches,
             commands::delete_match,
             commands::export_clip,
@@ -191,6 +195,7 @@ pub fn run() -> tauri::Result<()> {
             }
             app.manage(StartupNotices(Mutex::new(notices)));
             app.manage(store);
+            app.manage(Updater::default());
             let encoders = Encoders::new(app.path().app_config_dir()?.join("encoders.json"));
             app.manage(encoders.clone());
             let background = Background::start(handle)?;
@@ -213,6 +218,9 @@ pub fn run() -> tauri::Result<()> {
                 .and_then(|state| state.lock().ok()?.take());
             if let Some(background) = background {
                 background.stop();
+            }
+            if let Some(updater) = app.try_state::<Updater>() {
+                updater.launch_installer();
             }
         }
     });

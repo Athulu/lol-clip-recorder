@@ -83,3 +83,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Zgodność dźwięku z obrazem (1.1.2)**
   - **Ryzyko:** zmierzono ją na jednym laptopie z NVIDIĄ. Mikrofonu nie dało się zmierzyć tak jak dźwięku gry.
   - **Jak sprawdzić:** w powtórce porównaj dźwięk umiejętności z obrazem, na każdym komputerze osobno.
+- [ ] **Aktualizacja z ustawień (1.2.0)**
+  - **Ryzyko:** pobieranie sprawdzono na prawdziwym release, ale nie uruchomienie instalatora i ponowny start aplikacji. Da się to sprawdzić dopiero, gdy wyjdzie wersja nowsza niż 1.2.0.
+  - **Jak sprawdzić:** w ustawieniach wybierz „Sprawdź aktualizacje” i „Zaktualizuj”. Po chwili powinna ruszyć nowa wersja z tymi samymi nagraniami i ustawieniami.

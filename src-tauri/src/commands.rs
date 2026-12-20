@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Mutex, PoisonError};
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
@@ -17,6 +17,10 @@ use crate::ffmpeg;
 use crate::hotkey;
 use crate::library;
 use crate::models::{AppConfig, ClipInfo, MatchMetadata, CONFIG_VERSION};
+use crate::update::{self, UpdateInfo, Updater};
+
+/// Zdarzenie dla frontendu z procentem pobranej aktualizacji.
+const UPDATE_PROGRESS: &str = "update-progress";
 
 /// Dostęp do `config.json`. Plik jest czytany za każdym razem, więc uszkodzony
 /// zgłasza błąd w interfejsie, zamiast blokować start aplikacji.
@@ -123,6 +127,44 @@ pub fn get_encoders(
     encoders: State<'_, Encoders>,
 ) -> Result<EncoderInfo, ErrorInfo> {
     Ok(encoders.info(&store.load()?))
+}
+
+#[tauri::command]
+pub async fn check_update() -> Result<UpdateInfo, ErrorInfo> {
+    let available = update::find().await?.map(|update| update.version);
+    Ok(UpdateInfo { available })
+}
+
+/// Pobiera nowszą wersję i zamyka aplikację; instalator uruchomi ją ponownie.
+/// Zwraca `false`, gdy nowszej wersji nie ma.
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    updater: State<'_, Updater>,
+    encoders: State<'_, Encoders>,
+) -> Result<bool, ErrorInfo> {
+    let _busy = updater.begin()?;
+    let not_recording = || {
+        if encoders.is_recording() {
+            Err(ErrorInfo::new("update_recording"))
+        } else {
+            Ok(())
+        }
+    };
+    not_recording()?;
+    let Some(update) = update::find().await? else {
+        return Ok(false);
+    };
+    let dir = std::env::temp_dir().join("lol-clip-recorder-update");
+    let installer = update::download(&update, &dir, |percent| {
+        let _ = app.emit(UPDATE_PROGRESS, percent);
+    })
+    .await?;
+    // Mecz mógł zacząć się w trakcie pobierania.
+    not_recording()?;
+    updater.install_on_exit(installer);
+    app.exit(0);
+    Ok(true)
 }
 
 #[tauri::command(async)]

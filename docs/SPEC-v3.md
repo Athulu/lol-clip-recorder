@@ -143,3 +143,10 @@ Odtwarzacze, także ten w aplikacji, grają tylko pierwszą ścieżkę dźwięko
 ## 11. Zgodność dźwięku z obrazem (wersja 1.1.2)
 
 Wejścia ffmpeg ruszają w różnych momentach, a każda ścieżka liczyła czas od swojej pierwszej próbki. Przy nagrywaniu bez RAM dźwięk spóźniał się przez to o około 0,4 s, a przez RAM o około 0,1 s. Teraz obraz, mikrofon i dźwięk systemowy liczą czas od jednej chwili, zapamiętanej tuż przed uruchomieniem ffmpeg (`clock_expr` w `ffmpeg.rs`, `SystemAudio::start`). Początek pliku może więc mieć nieruchomy obraz i ciszę, zwykle krócej niż 2 s.
+
+## 12. Aktualizacja z ustawień (wersja 1.2.0)
+
+- W panelu „Aplikacja” widać numer wersji i przycisk „Sprawdź aktualizacje”. Aplikacja łączy się z GitHubem tylko po jego naciśnięciu.
+- Gdy ostatni release ma wyższy numer, pojawia się „Zaktualizuj”. Instalator jest pobierany do folderu tymczasowego i sprawdzany sumą SHA-256 podaną przez GitHuba. Adres spoza release'ów tego repozytorium jest odrzucany (`src-tauri/src/update.rs`).
+- Po pobraniu aplikacja zamyka się i uruchamia instalator, który po instalacji włącza ją ponownie. W trakcie nagrywania aktualizacja jest odrzucana.
+- Release musi mieć znacznik `vX.Y.Z` i plik kończący się na `_x64-setup.exe`, co zapewnia `release.yml`.

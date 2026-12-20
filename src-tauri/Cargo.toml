@@ -1,6 +1,6 @@
 [package]
 name = "lol-clip-recorder"
-version = "1.1.2"
+version = "1.2.0"
 description = "Lekki rejestrator meczów i klipów League of Legends"
 edition = "2021"
 
@@ -17,6 +17,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # native-tls to na Windows systemowy Schannel, bez dodatkowej biblioteki TLS.
 reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn"] }
+# Suma kontrolna pobranej aktualizacji.
+sha2 = "0.11"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 # Dźwięk systemowy (WASAPI loopback), którego ffmpeg na Windows sam nie przechwytuje.
 wasapi = "0.28"

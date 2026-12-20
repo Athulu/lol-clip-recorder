@@ -130,6 +130,10 @@ impl Encoders {
         RecordingGuard(Arc::clone(&self.0))
     }
 
+    pub fn is_recording(&self) -> bool {
+        self.0.recordings.load(Ordering::SeqCst) > 0
+    }
+
     pub fn methods(&self, config: &AppConfig) -> Vec<Method> {
         self.report().methods(config, screen_size())
     }

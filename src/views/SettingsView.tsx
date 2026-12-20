@@ -32,6 +32,7 @@ import type { AppConfig, EncoderInfo, Language, Quality, RecordingMode } from ".
 import HotkeyInput from "./HotkeyInput";
 import Icon from "./Icon";
 import type { ToastMessage } from "./Toast";
+import UpdateField from "./UpdateField";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
@@ -210,6 +211,7 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
               optionLabel={(value) => LANGUAGES[value as Language]}
               onChange={(language) => update({ language: language as Language })}
             />
+            <Field label={t("settings.version")}>{(id) => <UpdateField id={id} />}</Field>
           </Panel>
 
           <Panel title={t("settings.video")}>

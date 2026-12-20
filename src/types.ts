@@ -28,6 +28,11 @@ export interface EncoderInfo {
   automatic: string | null;
 }
 
+export interface UpdateInfo {
+  /** Numer nowszej wersji albo `null`, gdy zainstalowana jest najnowsza. */
+  available: string | null;
+}
+
 export type Quality = "high" | "balanced" | "small";
 
 export type Language = "pl" | "en";
