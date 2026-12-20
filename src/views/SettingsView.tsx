@@ -4,7 +4,6 @@ import { errorText } from "../format";
 import { locale, t } from "../i18n";
 import {
   DEFAULT_CONFIG,
-  HOTKEYS,
   KEEP_GROUPS,
   type KeepGroup,
   MAX_REPLAY_SECONDS,
@@ -21,6 +20,7 @@ import {
   withCurrent,
 } from "../settings";
 import type { AppConfig, Language, Quality, RecordingMode } from "../types";
+import HotkeyInput from "./HotkeyInput";
 import Icon from "./Icon";
 import type { ToastMessage } from "./Toast";
 
@@ -291,14 +291,15 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
           </Panel>
 
           <Panel title={t("settings.replay")}>
-            <Select
-              label={t("settings.hotkey")}
-              hint={t("settings.hotkeyHint")}
-              value={config.replay_hotkey}
-              options={withCurrent(HOTKEYS, config.replay_hotkey)}
-              optionLabel={(value) => value}
-              onChange={(replay_hotkey) => update({ replay_hotkey })}
-            />
+            <Field label={t("settings.hotkey")} hint={t("settings.hotkeyHint")}>
+              {(id) => (
+                <HotkeyInput
+                  id={id}
+                  value={config.replay_hotkey}
+                  onChange={(replay_hotkey) => update({ replay_hotkey })}
+                />
+              )}
+            </Field>
             <SecondsInput
               label={t("settings.replaySeconds")}
               hint={t("settings.replaySecondsHint")}

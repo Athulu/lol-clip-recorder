@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { buildIndex, iconUrl } from "../src/championIcons.ts";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../src/format.ts";
+import { hotkeyFrom, hotkeyLabel } from "../src/hotkey.ts";
 import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
 import {
   DEFAULT_CONFIG,
@@ -181,6 +182,24 @@ test("rozmiar godziny nagrania zgadza się z pomiarem", () => {
 test("bieżąca wartość spoza listy pozostaje do wyboru", () => {
   assert.deepEqual(withCurrent([30, 60], 60), [30, 60]);
   assert.deepEqual(withCurrent([30, 60], 144), [30, 60, 144]);
+});
+
+test("naciśnięcie zamienia się w zapis skrótu", () => {
+  const press = (keyCode: number, held = "") =>
+    hotkeyFrom({
+      keyCode,
+      ctrlKey: held.includes("c"),
+      altKey: held.includes("a"),
+      shiftKey: held.includes("s"),
+      metaKey: held.includes("w"),
+    });
+  assert.equal(press(114, "c"), DEFAULT_CONFIG.replay_hotkey);
+  assert.equal(press(119), "F8");
+  assert.equal(press(75, "sac"), "Ctrl+Alt+Shift+K");
+  assert.equal(press(103), "Num7");
+  assert.equal(press(220, "c"), "Ctrl+\\");
+  for (const rejected of [press(123), press(13), press(75, "w")]) assert.equal(rejected, null);
+  assert.equal(hotkeyLabel("Ctrl+F3"), "Ctrl + F3");
 });
 
 const actionWindow = (start_sec: number, end_sec: number): ClipWindow => ({

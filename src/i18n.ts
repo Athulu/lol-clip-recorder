@@ -30,7 +30,7 @@ const pl = {
   "steal.DragonKill": "Steal Smoka!",
   "steal.ElderKill": "Steal Eldera!",
   "steal.BaronKill": "Steal Barona!",
-  "event.manual": "Zapis F3",
+  "event.manual": "Zapis skrótem",
 
   "windows.one": "{count} okno akcji",
   "windows.few": "{count} okna akcji",
@@ -49,14 +49,14 @@ const pl = {
   "match.noThumbnail": "Brak miniaturki",
   "match.confirmTitle": "Potwierdzenie usunięcia meczu",
   "match.confirm":
-    "Usunąć na zawsze nagranie i powtórki z tego meczu, także te z F3? Wycięte ręcznie klipy zostaną.",
+    "Usunąć na zawsze nagranie i powtórki z tego meczu, także te zapisane skrótem? Wycięte ręcznie klipy zostaną.",
   "match.clipCount": "Moje klipy z tego meczu: {count}",
 
   "clips.empty": "Nie masz jeszcze klipów",
   "clips.emptyHint":
-    "Otwórz mecz, zaznacz fragment na osi czasu i wybierz „Eksportuj” albo naciśnij klawisz powtórki w trakcie gry.",
+    "Otwórz mecz, zaznacz fragment na osi czasu i wybierz „Eksportuj” albo użyj skrótu powtórki w trakcie gry.",
   "clip.badge": "★ Klip",
-  "clip.badgeHotkey": "★ F3",
+  "clip.badgeHotkey": "★ Skrót",
   "clip.open": "Odtwórz klip: {name}",
   "clip.delete": "Usuń klip: {name}",
   "clip.confirmTitle": "Potwierdzenie usunięcia klipu",
@@ -123,11 +123,13 @@ const pl = {
   "settings.ultimates": "Śledź użycie ulta",
   "settings.ultimatesHint": "Działa tylko wtedy, gdy gra udostępnia czas odnowienia ulta.",
   "settings.replay": "Powtórka na żądanie",
-  "settings.hotkey": "Klawisz powtórki",
+  "settings.hotkey": "Skrót powtórki",
   "settings.hotkeyHint":
-    "Działa tylko podczas nagrywania meczu i może wtedy nie docierać do gry. W League of Legends F2–F5 domyślnie przenoszą kamerę na sojuszników.",
+    "Kliknij i naciśnij kombinację albo pojedynczy klawisz. Esc anuluje. W trakcie nagrywania skrót może nie docierać do gry, więc nie wybieraj klawisza, którego w niej używasz.",
+  "settings.hotkeyPress": "Naciśnij skrót…",
+  "settings.hotkeyRejected": "Tego klawisza nie można użyć. Naciśnij inny.",
   "settings.replaySeconds": "Długość powtórki (sekundy)",
-  "settings.replaySecondsHint": "Tyle ostatnich sekund zapisuje klawisz.",
+  "settings.replaySecondsHint": "Tyle ostatnich sekund zapisuje skrót.",
   "settings.storage": "Zapis",
   "settings.mode": "Co zachować po meczu",
   "settings.mode.full": "Cały mecz",
@@ -136,7 +138,7 @@ const pl = {
     "„Tylko akcje” po meczu wycina powtórki i usuwa pełne nagranie. Na czas gry nadal potrzebne jest na nie miejsce.",
   "settings.keep": "Zachowuj akcje",
   "settings.keepHint":
-    "Powtórka zostaje w całości, gdy zawiera choć jedną zaznaczoną akcję. Kradzieże i powtórki z klawisza zostają zawsze.",
+    "Powtórka zostaje w całości, gdy zawiera choć jedną zaznaczoną akcję. Kradzieże i powtórki zapisane skrótem zostają zawsze.",
   "settings.keep.kills": "Zabójstwa",
   "settings.keep.assists": "Asysty",
   "settings.keep.deaths": "Śmierci",
@@ -170,9 +172,9 @@ const pl = {
   "error.file_not_found": "Nie ma już tego pliku: {file}",
   "error.incomplete_replay":
     "Powtórka {file} jest niepełna, więc pełne nagranie meczu zostało zachowane",
-  "error.invalid_hotkey": "Niepoprawny klawisz powtórki: {key}",
+  "error.invalid_hotkey": "Niepoprawny skrót powtórki: {key}",
   "error.hotkey_taken":
-    "Klawisz {key} zajmuje inny program, więc powtórki na żądanie nie działają w tym meczu. Samo nagrywanie trwa. Inny klawisz wybierzesz w Ustawieniach.",
+    "Skrót {key} zajmuje inny program, więc powtórki na żądanie nie działają w tym meczu. Samo nagrywanie trwa. Inny skrót wybierzesz w Ustawieniach.",
   "error.invalid_replay_seconds": "Niepoprawna długość powtórki: {value} s",
   "error.game_api": "Błąd połączenia z API gry: {detail}",
   "error.migration_failed":
@@ -210,7 +212,7 @@ const en: Record<TextKey, string> = {
   "steal.DragonKill": "Dragon steal!",
   "steal.ElderKill": "Elder steal!",
   "steal.BaronKill": "Baron steal!",
-  "event.manual": "F3 replay",
+  "event.manual": "Shortcut replay",
 
   "windows.one": "{count} action window",
   "windows.few": "{count} action windows",
@@ -229,14 +231,14 @@ const en: Record<TextKey, string> = {
   "match.noThumbnail": "No thumbnail",
   "match.confirmTitle": "Confirm match deletion",
   "match.confirm":
-    "Permanently delete this match's recording and replays, including F3 ones? Clips you cut yourself will stay.",
+    "Permanently delete this match's recording and replays, including those saved with the shortcut? Clips you cut yourself will stay.",
   "match.clipCount": "My clips from this match: {count}",
 
   "clips.empty": "You have no clips yet",
   "clips.emptyHint":
-    "Open a match, select a fragment on the timeline and choose “Export”, or press the replay key during a game.",
+    "Open a match, select a fragment on the timeline and choose “Export”, or use the replay shortcut during a game.",
   "clip.badge": "★ Clip",
-  "clip.badgeHotkey": "★ F3",
+  "clip.badgeHotkey": "★ Shortcut",
   "clip.open": "Play clip: {name}",
   "clip.delete": "Delete clip: {name}",
   "clip.confirmTitle": "Confirm clip deletion",
@@ -304,11 +306,13 @@ const en: Record<TextKey, string> = {
   "settings.ultimates": "Track ultimate use",
   "settings.ultimatesHint": "Works only if the game exposes the ultimate's cooldown.",
   "settings.replay": "Replay on demand",
-  "settings.hotkey": "Replay key",
+  "settings.hotkey": "Replay shortcut",
   "settings.hotkeyHint":
-    "Works only while a match is being recorded, and may not reach the game then. In League of Legends, F2–F5 move the camera to allies by default.",
+    "Click and press a combination or a single key. Esc cancels. While recording, the shortcut may not reach the game, so avoid keys you use in it.",
+  "settings.hotkeyPress": "Press a shortcut…",
+  "settings.hotkeyRejected": "This key cannot be used. Press another one.",
   "settings.replaySeconds": "Replay length (seconds)",
-  "settings.replaySecondsHint": "The key saves this many of the last seconds.",
+  "settings.replaySecondsHint": "The shortcut saves this many of the last seconds.",
   "settings.storage": "Storage",
   "settings.mode": "What to keep after a match",
   "settings.mode.full": "Whole match",
@@ -317,7 +321,7 @@ const en: Record<TextKey, string> = {
     "“Actions only” cuts replays after the match and deletes the full recording. Space for it is still needed during the game.",
   "settings.keep": "Keep actions",
   "settings.keepHint":
-    "A replay is kept whole if it contains at least one selected action. Steals and replays saved with the key are always kept.",
+    "A replay is kept whole if it contains at least one selected action. Steals and replays saved with the shortcut are always kept.",
   "settings.keep.kills": "Kills",
   "settings.keep.assists": "Assists",
   "settings.keep.deaths": "Deaths",
@@ -351,9 +355,9 @@ const en: Record<TextKey, string> = {
   "error.file_not_found": "This file no longer exists: {file}",
   "error.incomplete_replay":
     "The replay {file} is incomplete, so the full match recording was kept",
-  "error.invalid_hotkey": "Invalid replay key: {key}",
+  "error.invalid_hotkey": "Invalid replay shortcut: {key}",
   "error.hotkey_taken":
-    "Another program uses the {key} key, so replays on demand do not work in this match. The recording itself continues. You can choose another key in Settings.",
+    "Another program uses the {key} shortcut, so replays on demand do not work in this match. The recording itself continues. You can choose another shortcut in Settings.",
   "error.invalid_replay_seconds": "Invalid replay length: {value} s",
   "error.game_api": "Game API connection error: {detail}",
   "error.migration_failed":

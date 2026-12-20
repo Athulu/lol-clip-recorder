@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::models::AppConfig;
+use crate::models::{AppConfig, CONFIG_VERSION};
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -88,7 +88,15 @@ pub fn load_or_create(path: &Path, default_output_dir: &Path) -> Result<AppConfi
     if config.output_dir.is_empty() {
         config.output_dir = default_output_dir.to_string_lossy().into_owned();
     }
-    if text.is_none() {
+    let outdated = config.version < CONFIG_VERSION;
+    if outdated {
+        // Dawny domyślny klawisz. Wybrany ponownie po tej zmianie już zostaje.
+        if config.replay_hotkey == "F3" {
+            config.replay_hotkey = AppConfig::default().replay_hotkey;
+        }
+        config.version = CONFIG_VERSION;
+    }
+    if text.is_none() || outdated {
         save(path, &config)?;
     }
     Ok(config)
@@ -186,6 +194,21 @@ mod tests {
             ..AppConfig::default()
         };
         assert_eq!(config, expected);
+    }
+
+    #[test]
+    fn old_default_hotkey_is_replaced_once() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        for (text, expected) in [
+            (r#"{ "replay_hotkey": "F3" }"#, "Ctrl+F3"),
+            (r#"{ "replay_hotkey": "F8" }"#, "F8"),
+            (r#"{ "version": 1, "replay_hotkey": "F3" }"#, "F3"),
+        ] {
+            fs::write(&path, text).unwrap();
+            assert_eq!(load(&path).unwrap().replay_hotkey, expected);
+            assert_eq!(load(&path).unwrap().replay_hotkey, expected);
+        }
     }
 
     #[test]

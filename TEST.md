@@ -59,9 +59,9 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Przeniesienie starych nagrań**
   - **Ryzyko:** sprawdzono na kopiach dwóch prawdziwych meczów z klipami. Wszystkie nagrania przenoszą się dopiero przy pierwszym starcie nowej wersji.
   - **Jak sprawdzić:** po pierwszym uruchomieniu zajrzyj do folderu nagrań. Liczba meczów i klipów w historii powinna być taka jak wcześniej. Lista przeniesionych plików jest w `migracja.txt`.
-- [ ] **Klawisz powtórki w grze**
-  - **Ryzyko:** naciśnięcie sprawdzono tylko komunikatem wysłanym do aplikacji, bez gry i bez prawdziwej klawiatury. Na pełnym ekranie gra albo Vanguard mogą go nie przepuścić. W trakcie nagrywania klawisz może nie docierać do gry, a F3 przenosi w niej kamerę na sojusznika.
-  - **Jak sprawdzić:** naciśnij F3 dwa razy w trakcie meczu, w trybie bez ramek i na pełnym ekranie. Po meczu na liście akcji powinny być dwie powtórki po 15 sekund, kończące się w chwili naciśnięcia.
+- [ ] **Skrót powtórki w grze**
+  - **Ryzyko:** naciśnięcie sprawdzono tylko komunikatem wysłanym do aplikacji, bez gry i bez prawdziwej klawiatury. Na pełnym ekranie gra albo Vanguard mogą go nie przepuścić. W trakcie nagrywania skrót może nie docierać do gry.
+  - **Jak sprawdzić:** naciśnij Ctrl + F3 dwa razy w trakcie meczu, w trybie bez ramek i na pełnym ekranie. Po meczu na liście akcji powinny być dwie powtórki po 15 sekund, kończące się w chwili naciśnięcia.
 - [ ] **Tryb „Tylko akcje” po prawdziwym meczu**
   - **Ryzyko:** cały cykl sprawdzono na 48-sekundowym udawanym meczu.
   - **Jak sprawdzić:** włącz tryb, zagraj mecz i obejrzyj kilka powtórek. W folderze meczu nie powinno być `mecz.mkv`, a każda powtórka powinna pokazywać całą akcję.

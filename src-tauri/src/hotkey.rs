@@ -1,7 +1,8 @@
-//! Globalny klawisz powtórki. Używa wyłącznie `RegisterHotKey`: nie ingeruje w grę i nie
+//! Globalny skrót powtórki. Używa wyłącznie `RegisterHotKey`: nie ingeruje w grę i nie
 //! podsłuchuje innych klawiszy.
 
 use std::mem;
+use std::ops::RangeInclusive;
 use std::ptr;
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -9,7 +10,8 @@ use std::time::Instant;
 
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_F1,
+    RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_F1,
+    VK_NUMPAD0,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetMessageW, PostThreadMessageW, MSG, WM_HOTKEY, WM_QUIT,
@@ -17,11 +19,77 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const HOTKEY_ID: i32 = 1;
 
-/// Kod klawisza dla nazw od `F1` do `F11`. `F12` rezerwuje system dla debuggerów.
-pub fn parse_key(name: &str) -> Option<u32> {
-    let number: u32 = name.strip_prefix('F')?.parse().ok()?;
-    let canonical = (1..=11).contains(&number) && name == format!("F{number}");
-    canonical.then(|| u32::from(VK_F1) + number - 1)
+/// Te same nazwy i kody zna `src/hotkey.ts`.
+const NAMED_KEYS: [(&str, u32); 23] = [
+    ("Pause", 19),
+    ("Space", 32),
+    ("PageUp", 33),
+    ("PageDown", 34),
+    ("End", 35),
+    ("Home", 36),
+    ("Left", 37),
+    ("Up", 38),
+    ("Right", 39),
+    ("Down", 40),
+    ("Insert", 45),
+    ("Delete", 46),
+    (";", 186),
+    ("=", 187),
+    (",", 188),
+    ("-", 189),
+    (".", 190),
+    ("/", 191),
+    ("`", 192),
+    ("[", 219),
+    ("\\", 220),
+    ("]", 221),
+    ("'", 222),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shortcut {
+    modifiers: u32,
+    key: u32,
+}
+
+/// Skrót taki jak `F3` albo `Ctrl+Alt+Shift+K`, z modyfikatorami w tej kolejności.
+pub fn parse(name: &str) -> Option<Shortcut> {
+    let mut key = name;
+    let mut modifiers = 0;
+    for (prefix, flag) in [
+        ("Ctrl+", MOD_CONTROL),
+        ("Alt+", MOD_ALT),
+        ("Shift+", MOD_SHIFT),
+    ] {
+        if let Some(rest) = key.strip_prefix(prefix) {
+            key = rest;
+            modifiers |= flag;
+        }
+    }
+    Some(Shortcut {
+        modifiers,
+        key: parse_key(key)?,
+    })
+}
+
+/// `F12` rezerwuje system dla debuggerów.
+fn parse_key(name: &str) -> Option<u32> {
+    if let [key @ (b'A'..=b'Z' | b'0'..=b'9')] = name.as_bytes() {
+        return Some(u32::from(*key));
+    }
+    let numbered = |prefix: &str, range: RangeInclusive<u32>, first: u32| {
+        let number = name.strip_prefix(prefix)?.parse().ok()?;
+        let canonical = range.contains(&number) && name == format!("{prefix}{number}");
+        canonical.then(|| first + number - range.start())
+    };
+    numbered("F", 1..=11, u32::from(VK_F1))
+        .or_else(|| numbered("Num", 0..=9, u32::from(VK_NUMPAD0)))
+        .or_else(|| {
+            NAMED_KEYS
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, code)| *code)
+        })
 }
 
 /// Zarejestrowany klawisz. Porzucenie zwalnia go dla innych programów.
@@ -34,20 +102,22 @@ pub struct ReplayHotkey {
 impl ReplayHotkey {
     /// `None`, gdy nazwa jest niepoprawna albo klawisz zajmuje inny program.
     pub fn register(name: &str) -> Option<Self> {
-        Self::register_code(parse_key(name)?)
+        Self::register_shortcut(parse(name)?)
     }
 
-    fn register_code(key: u32) -> Option<Self> {
+    fn register_shortcut(shortcut: Shortcut) -> Option<Self> {
         let presses = Arc::new(Mutex::new(Vec::new()));
         let thread_presses = Arc::clone(&presses);
         let (registered_tx, registered_rx) = mpsc::channel();
         let thread = thread::Builder::new()
             .name("replay-hotkey".to_string())
             .spawn(move || {
+                let modifiers = shortcut.modifiers | MOD_NOREPEAT;
                 // SAFETY: bez okna komunikaty trafiają do kolejki tego wątku, którą
                 // `RegisterHotKey` tworzy, jeśli jeszcze nie istnieje.
                 let registered =
-                    unsafe { RegisterHotKey(ptr::null_mut(), HOTKEY_ID, MOD_NOREPEAT, key) } != 0;
+                    unsafe { RegisterHotKey(ptr::null_mut(), HOTKEY_ID, modifiers, shortcut.key) }
+                        != 0;
                 // SAFETY: funkcja nie ma warunków wstępnych.
                 let thread_id = unsafe { GetCurrentThreadId() };
                 let _ = registered_tx.send(registered.then_some(thread_id));
@@ -103,21 +173,52 @@ mod tests {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F24;
 
     #[test]
-    fn only_f1_to_f11_are_accepted() {
-        assert_eq!(parse_key("F1"), Some(0x70));
-        assert_eq!(parse_key("F3"), Some(0x72));
-        assert_eq!(parse_key("F11"), Some(0x7A));
-        for name in ["F0", "F12", "F03", "f3", "3", "F", "", "Ctrl"] {
-            assert_eq!(parse_key(name), None, "{name}");
+    fn only_known_shortcuts_are_accepted() {
+        let all = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        for (name, modifiers, key) in [
+            ("F1", 0, 0x70),
+            ("F11", 0, 0x7A),
+            ("Ctrl+F3", MOD_CONTROL, 0x72),
+            ("Ctrl+Alt+Shift+K", all, 0x4B),
+            ("Alt+Shift+5", MOD_ALT | MOD_SHIFT, 0x35),
+            ("Num7", 0, 0x67),
+            ("Shift+PageUp", MOD_SHIFT, 0x21),
+            ("Ctrl+\\", MOD_CONTROL, 0xDC),
+        ] {
+            assert_eq!(parse(name), Some(Shortcut { modifiers, key }), "{name}");
+        }
+        for name in [
+            "F0",
+            "F12",
+            "F03",
+            "f3",
+            "",
+            "Ctrl",
+            "Ctrl+",
+            "Shift+Ctrl+F3",
+            "Win+K",
+            "Num10",
+            "Enter",
+            "Ctrl + F3",
+        ] {
+            assert_eq!(parse(name), None, "{name}");
         }
     }
 
     /// F24 nie ma na zwykłych klawiaturach, więc test nikomu nie zabiera klawisza.
     #[test]
     fn presses_are_collected_and_key_is_released() {
-        let key = u32::from(VK_F24);
-        let hotkey = ReplayHotkey::register_code(key).unwrap();
-        assert!(ReplayHotkey::register_code(key).is_none());
+        let key = Shortcut {
+            modifiers: MOD_CONTROL,
+            key: u32::from(VK_F24),
+        };
+        let without_ctrl = Shortcut {
+            modifiers: 0,
+            ..key
+        };
+        let hotkey = ReplayHotkey::register_shortcut(key).unwrap();
+        assert!(ReplayHotkey::register_shortcut(key).is_none());
+        assert!(ReplayHotkey::register_shortcut(without_ctrl).is_some());
         for _ in 0..2 {
             // SAFETY: komunikat bez wskaźników, taki jak po naciśnięciu klawisza.
             let sent = unsafe { PostThreadMessageW(hotkey.thread_id, WM_HOTKEY, 1, 0) };
@@ -129,6 +230,6 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         drop(hotkey);
-        assert!(ReplayHotkey::register_code(key).is_some());
+        assert!(ReplayHotkey::register_shortcut(key).is_some());
     }
 }

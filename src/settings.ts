@@ -25,7 +25,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     "TurretKilled",
     "UltimateUsed",
   ],
-  replay_hotkey: "F3",
+  replay_hotkey: "Ctrl+F3",
   replay_seconds: 15,
   quality: "balanced",
 };
@@ -73,7 +73,6 @@ export type SecondsField = "seconds_before" | "seconds_after" | "merge_window";
 export const isValidSeconds = (value: number) =>
   Number.isInteger(value) && value >= 0 && value <= MAX_SECONDS;
 
-export const HOTKEYS = Array.from({ length: 11 }, (_, index) => `F${index + 1}`);
 export const MIN_REPLAY_SECONDS = 5;
 export const MAX_REPLAY_SECONDS = 120;
 

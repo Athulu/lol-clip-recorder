@@ -71,4 +71,35 @@ body {
   .input {
     @apply w-full rounded-md border border-edge bg-background px-3 py-2 text-sm disabled:opacity-50;
   }
+
+  /* Lista należy do przeglądarki, więc obsługa klawiatury zostaje, a zmienia się tylko wygląd. */
+  select.input,
+  select.input::picker(select) {
+    appearance: base-select;
+  }
+
+  select.input {
+    @apply flex cursor-pointer items-center justify-between gap-3 hover:border-scroll open:border-accent disabled:cursor-default disabled:hover:border-edge;
+  }
+
+  select.input::picker-icon {
+    @apply mr-1 size-2 shrink-0 -translate-y-0.5 rotate-45 border-r-[1.5px] border-b-[1.5px] border-slate-400 transition-transform;
+    content: "";
+  }
+
+  select.input:open::picker-icon {
+    @apply translate-y-0.5 -rotate-[135deg];
+  }
+
+  select.input::picker(select) {
+    @apply my-1 max-h-72 overflow-y-auto rounded-lg border border-edge bg-panel p-1 shadow-xl shadow-black/50;
+  }
+
+  select.input option {
+    @apply flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-slate-300 outline-none hover:bg-edge hover:text-white focus-visible:bg-edge checked:font-medium checked:text-white;
+  }
+
+  select.input option::checkmark {
+    @apply order-1 text-accent;
+  }
 }

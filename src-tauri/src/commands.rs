@@ -15,7 +15,7 @@ use crate::error::ErrorInfo;
 use crate::ffmpeg;
 use crate::hotkey;
 use crate::library;
-use crate::models::{AppConfig, ClipInfo, MatchMetadata};
+use crate::models::{AppConfig, ClipInfo, MatchMetadata, CONFIG_VERSION};
 
 /// Dostęp do `config.json`. Plik jest czytany za każdym razem, więc uszkodzony
 /// zgłasza błąd w interfejsie, zamiast blokować start aplikacji.
@@ -42,6 +42,8 @@ impl ConfigStore {
     /// Odrzuca ustawienia, z którymi nagrywanie by nie ruszyło, i tworzy folder nagrań.
     /// Pusty `output_dir` oznacza folder domyślny.
     pub fn save(&self, mut config: AppConfig) -> Result<AppConfig, ErrorInfo> {
+        // Interfejs nie zna tego pola.
+        config.version = CONFIG_VERSION;
         if config.output_dir.trim().is_empty() {
             config.output_dir = library::path_text(&self.default_output_dir);
         }
@@ -50,7 +52,7 @@ impl ConfigStore {
             return Err(ErrorInfo::new("folder_not_absolute").with("path", config.output_dir));
         }
         ffmpeg::build_record_args(&config, output_dir).map_err(ErrorInfo::from)?;
-        if hotkey::parse_key(&config.replay_hotkey).is_none() {
+        if hotkey::parse(&config.replay_hotkey).is_none() {
             return Err(ErrorInfo::new("invalid_hotkey").with("key", config.replay_hotkey));
         }
         if !(5..=120).contains(&config.replay_seconds) {

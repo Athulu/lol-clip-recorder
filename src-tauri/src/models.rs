@@ -2,10 +2,16 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Od wersji 1 domyślnym skrótem powtórki jest `Ctrl+F3` zamiast `F3`.
+pub const CONFIG_VERSION: u32 = 1;
+
 /// Ustawienia aplikacji. Pola nieobecne w pliku przyjmują wartości domyślne.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    /// Wersja układu pliku; `0` oznacza plik sprzed tego pola.
+    #[serde(default = "u32::default")]
+    pub version: u32,
     pub resolution: String,
     pub fps: u32,
     pub encoder: String,
@@ -26,7 +32,7 @@ pub struct AppConfig {
     pub recording_mode: RecordingMode,
     /// Akcje, dla których tryb „Tylko akcje” zostawia powtórkę.
     pub keep_events: Vec<EventType>,
-    /// Klawisz od `F1` do `F11` zapisujący ostatnie `replay_seconds` sekund.
+    /// Skrót, np. `Ctrl+F3` lub `F8`, zapisujący ostatnie `replay_seconds` sekund.
     pub replay_hotkey: String,
     pub replay_seconds: u64,
     pub quality: Quality,
@@ -55,6 +61,7 @@ pub enum Language {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            version: CONFIG_VERSION,
             resolution: "1920x1080".to_string(),
             fps: 60,
             encoder: "h264_nvenc".to_string(),
@@ -69,7 +76,7 @@ impl Default for AppConfig {
             language: Language::English,
             recording_mode: RecordingMode::Actions,
             keep_events: EventType::ALL.to_vec(),
-            replay_hotkey: "F3".to_string(),
+            replay_hotkey: "Ctrl+F3".to_string(),
             replay_seconds: 15,
             quality: Quality::Balanced,
         }
@@ -223,6 +230,7 @@ mod tests {
     #[test]
     fn app_config_round_trip() {
         assert_round_trip(&AppConfig {
+            version: 1,
             resolution: "2560x1440".to_string(),
             fps: 30,
             encoder: "h264_amf".to_string(),
@@ -248,6 +256,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(AppConfig::default()).unwrap(),
             json!({
+                "version": 1,
                 "resolution": "1920x1080",
                 "fps": 60,
                 "encoder": "h264_nvenc",
@@ -265,7 +274,7 @@ mod tests {
                     "ChampionKill", "Assist", "Death", "DragonKill",
                     "ElderKill", "BaronKill", "TurretKilled", "UltimateUsed"
                 ],
-                "replay_hotkey": "F3",
+                "replay_hotkey": "Ctrl+F3",
                 "replay_seconds": 15,
                 "quality": "balanced"
             })

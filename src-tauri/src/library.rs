@@ -511,10 +511,10 @@ fn cut_replay(
     }
 }
 
-/// Nazwa bez polskich znaków, np. `02 01m03s Smierc, Asysta` albo `F3 12m40s`.
+/// Nazwa bez polskich znaków, np. `02 01m03s Smierc, Asysta` albo `Powtorka 12m40s`.
 fn replay_name(window: &ClipWindow, number: usize) -> String {
     if window.kind == WindowKind::Manual {
-        return format!("F3 {}", clock_label(window.end_sec));
+        return format!("Powtorka {}", clock_label(window.end_sec));
     }
     let mut labels: Vec<&str> = Vec::new();
     for label in window.events.iter().map(file_label) {
@@ -1025,7 +1025,7 @@ mod tests {
             "02 01m03s Smierc, Asysta, Steal Barona"
         );
         let manual = window(745.0, 760.0, WindowKind::Manual);
-        assert_eq!(replay_name(&manual, 2), "F3 12m40s");
+        assert_eq!(replay_name(&manual, 2), "Powtorka 12m40s");
     }
 
     #[test]
@@ -1118,17 +1118,17 @@ mod tests {
             summary,
             [
                 ("00m05s-00m07s.mp4", false, Some(5.0), Some(7.0)),
-                ("F3 00m04s.mp4", true, Some(1.0), Some(4.0)),
+                ("Powtorka 00m04s.mp4", true, Some(1.0), Some(4.0)),
                 ("mój najlepszy.mp4", false, None, None),
             ]
         );
         assert!(clips.iter().all(|c| c.thumbnail_path.is_some()));
-        assert!(clip_file(dir.path(), "1", "F3 00m04s.mp4").is_ok());
+        assert!(clip_file(dir.path(), "1", "Powtorka 00m04s.mp4").is_ok());
         for outside in [r"..\mecz.mkv", "../mecz.mkv", "..", "", "brak.mp4"] {
             assert!(clip_file(dir.path(), "1", outside).is_err(), "{outside}");
         }
 
-        delete_clip(dir.path(), "1", "F3 00m04s.mp4").unwrap();
+        delete_clip(dir.path(), "1", "Powtorka 00m04s.mp4").unwrap();
         assert!(read_metadata(&files.metadata)
             .unwrap()
             .clip_windows
