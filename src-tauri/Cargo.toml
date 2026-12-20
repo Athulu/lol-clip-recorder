@@ -1,6 +1,6 @@
 [package]
 name = "lol-clip-recorder"
-version = "0.5.0"
+version = "1.0.0"
 description = "Lekki rejestrator meczów i klipów League of Legends"
 edition = "2021"
 
