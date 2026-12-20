@@ -109,7 +109,7 @@ fn record_args_follow_resolution_fps_and_encoder() {
 #[test]
 fn direct_capture_skips_ram() {
     let direct_args = |encoder: &str, capture: Capture| -> Vec<String> {
-        build_capture_args(&config(), encoder, capture, Path::new("match_1.mkv"))
+        build_capture_args(&config(), encoder, capture, None, Path::new("match_1.mkv"))
             .unwrap()
             .into_iter()
             .map(|arg| arg.into_string().unwrap())
@@ -237,7 +237,7 @@ fn mix_contains_both_sources_at_full_volume() {
         "-loglevel", "error",
         "-f", "lavfi", "-i", "sine=frequency=3000:sample_rate=44100:duration=2",
         "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=48000:duration=2",
-        "-filter_complex", &mix_graph(1, 0), "-map", "[mix]",
+        "-filter_complex", &mix_graph(1, 0, None), "-map", "[mix]",
     ], &output);
 
     let level = |filter: &str| {
@@ -617,5 +617,43 @@ fn killed_app_takes_ffmpeg_with_it() {
     while fs::remove_file(&output).is_err() {
         assert!(Instant::now() < deadline, "ffmpeg nadal nagrywa");
         thread::sleep(WAIT_INTERVAL);
+    }
+}
+
+#[test]
+fn late_input_keeps_its_place_on_the_common_clock() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("late.wav");
+    // Wejście rusza 2 s po chwili, która ma być początkiem pliku.
+    let epoch = UNIX_EPOCH.elapsed().unwrap() - Duration::from_secs(2);
+    #[rustfmt::skip]
+    run("ffmpeg", &[
+        "-loglevel", "error", "-re",
+        "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100:duration=1",
+        "-af", &audio_filter(Some(epoch)),
+    ], &output);
+
+    let length = duration(&output);
+    assert!((2.5..=4.0).contains(&length), "{length}");
+}
+
+#[test]
+fn video_and_microphone_share_the_clock() {
+    let epoch = Some(Duration::from_secs(1_000));
+    for capture in [
+        Capture::Ram,
+        Capture::Amf,
+        Capture::Nvenc,
+        Capture::NvencOtherScreen,
+    ] {
+        let args = build_capture_args(&config(), "h264_nvenc", capture, epoch, Path::new("m.mkv"));
+        let args: Vec<_> = args
+            .unwrap()
+            .into_iter()
+            .map(|arg| arg.into_string().unwrap())
+            .collect();
+        let count = |text: &str| args.iter().filter(|arg| arg.contains(text)).count();
+        assert_eq!(count("T+ld(0)-1000.000000)/TB',aresample"), 2, "{args:?}");
+        assert_eq!(count("setpts='st(0"), 3, "{args:?}");
     }
 }

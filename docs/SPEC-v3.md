@@ -139,3 +139,7 @@ W razie różnic ta sekcja jest ważniejsza niż `SPEC.md` i `SPEC-v2.md`.
 ## 10. Głos razem z grą (wersja 1.1.1)
 
 Odtwarzacze, także ten w aplikacji, grają tylko pierwszą ścieżkę dźwiękową, więc głosu z mikrofonu nie było słychać. Gdy włączone są dźwięk systemowy i mikrofon, plik ma trzy ścieżki: razem, sam dźwięk systemowy, sam mikrofon. Przy jednym źródle zostaje jedna ścieżka. Wcześniejsze nagrania zostają bez zmian.
+
+## 11. Zgodność dźwięku z obrazem (wersja 1.1.2)
+
+Wejścia ffmpeg ruszają w różnych momentach, a każda ścieżka liczyła czas od swojej pierwszej próbki. Przy nagrywaniu bez RAM dźwięk spóźniał się przez to o około 0,4 s, a przez RAM o około 0,1 s. Teraz obraz, mikrofon i dźwięk systemowy liczą czas od jednej chwili, zapamiętanej tuż przed uruchomieniem ffmpeg (`clock_expr` w `ffmpeg.rs`, `SystemAudio::start`). Początek pliku może więc mieć nieruchomy obraz i ciszę, zwykle krócej niż 2 s.

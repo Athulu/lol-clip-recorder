@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -229,14 +229,18 @@ pub fn build_record_args(
         AUTO_ENCODER => SUPPORTED_ENCODERS[0],
         encoder => encoder,
     };
-    build_capture_args(config, encoder, Capture::Ram, output_path)
+    build_capture_args(config, encoder, Capture::Ram, None, output_path)
 }
 
 /// Jak [`build_record_args`], ale ze wskazanym enkoderem i drogą klatek.
+///
+/// `epoch` to chwila, która ma wypaść na początku pliku. Bez niej każda ścieżka liczy czas od
+/// swojej pierwszej próbki, a wejścia ruszają w różnych momentach, więc dźwięk się rozjeżdża.
 fn build_capture_args(
     config: &AppConfig,
     encoder: &str,
     capture: Capture,
+    epoch: Option<Duration>,
     output_path: &Path,
 ) -> Result<Vec<OsString>, FfmpegError> {
     let (width, height) = parse_resolution(&config.resolution).ok_or_else(|| {
@@ -280,8 +284,11 @@ fn build_capture_args(
     match &video.device {
         // Źródło w grafie filtrów, bo tylko jemu ffmpeg przekazuje wskazaną kartę.
         Some(device) => {
+            let clock = epoch
+                .map(|epoch| format!(",setpts='{}'", clock_expr(epoch, "T")))
+                .unwrap_or_default();
             push(&["-init_hw_device", device, "-filter_hw_device", "gpu"]);
-            push(&["-filter_complex", &format!("{}[v]", video.graph)]);
+            push(&["-filter_complex", &format!("{}{clock}[v]", video.graph)]);
             push(&["-map", "[v]"]);
         }
         None => {
@@ -291,7 +298,7 @@ fn build_capture_args(
     }
     let mut track = 0;
     if let (Some(system), Some(mic)) = (system_input, mic_input) {
-        push(&["-filter_complex", &mix_graph(system, mic)]);
+        push(&["-filter_complex", &mix_graph(system, mic, epoch)]);
         push(&["-map", "[mix]", "-metadata:s:a:0", "title=Razem"]);
         track += 1;
     }
@@ -299,12 +306,19 @@ fn build_capture_args(
         let Some(input) = input else { continue };
         push(&["-map", &format!("{input}:a")]);
         push(&[&format!("-metadata:s:a:{track}"), &format!("title={title}")]);
-        push(&[&format!("-filter:a:{track}"), "aresample=async=1000"]);
+        // Dźwięk systemowy liczy czas od `epoch` już w [`SystemAudio`].
+        let clock = epoch.filter(|_| Some(input) == mic_input);
+        push(&[&format!("-filter:a:{track}"), &audio_filter(clock)]);
         track += 1;
     }
 
-    if let Some(filters) = &video.filters {
-        push(&["-vf", filters]);
+    let clock = epoch.map(|epoch| format!("setpts='{}'", clock_expr(epoch, "T")));
+    let filters: Vec<&str> = [clock.as_deref(), video.filters.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    if video.device.is_none() && !filters.is_empty() {
+        push(&["-vf", &filters.join(",")]);
     }
     // Dziesięciotysięczne części bita na piksel. Dla 1080p60 to około 12, 8 i 6 Mb/s.
     let density = match config.quality {
@@ -333,11 +347,36 @@ fn build_capture_args(
     Ok(args)
 }
 
-/// Suma dwóch wejść dźwiękowych bez ściszania; ogranicznik chroni przed przesterowaniem.
-fn mix_graph(system: usize, mic: usize) -> String {
-    let source = "aresample=async=1000,aformat=sample_rates=48000:channel_layouts=stereo";
+/// Wyrażenie dla `setpts`: czas ramki liczony od `epoch`, a nie od początku jej wejścia.
+///
+/// Ramka nie może dotrzeć przed swoim powstaniem, więc najmniejsze opóźnienie z pierwszych
+/// ramek wyznacza początek wejścia. `end` to koniec ramki na jej własnej osi czasu.
+fn clock_expr(epoch: Duration, end: &str) -> String {
+    let start = format!("RTCTIME/1000000-({end})");
     format!(
-        "[{system}:a]{source}[system];[{mic}:a]{source}[mic];\
+        "st(0,if(eq(N,0),{start},if(lt(ld(1),{CLOCK_FRAMES}),min(ld(0),{start}),ld(0))));\
+         st(1,ld(1)+1);(T+ld(0)-{:.6})/TB",
+        epoch.as_secs_f64()
+    )
+}
+
+/// Wyrównuje tempo dźwięku do zegara, a z `epoch` także jego początek.
+fn audio_filter(epoch: Option<Duration>) -> String {
+    match epoch {
+        Some(epoch) => format!(
+            "asetpts='{}',aresample=async=1000:first_pts=0",
+            clock_expr(epoch, "T+NB_SAMPLES/SR")
+        ),
+        None => "aresample=async=1000".to_string(),
+    }
+}
+
+/// Suma dwóch wejść dźwiękowych bez ściszania; ogranicznik chroni przed przesterowaniem.
+fn mix_graph(system: usize, mic: usize, epoch: Option<Duration>) -> String {
+    let format = "aformat=sample_rates=48000:channel_layouts=stereo";
+    let (system_filter, mic_filter) = (audio_filter(None), audio_filter(epoch));
+    format!(
+        "[{system}:a]{system_filter},{format}[system];[{mic}:a]{mic_filter},{format}[mic];\
          [system][mic]amix=inputs=2:duration=longest:normalize=0,\
          alimiter=limit=0.95:level=disabled[mix]"
     )
@@ -345,6 +384,9 @@ fn mix_graph(system: usize, mic: usize) -> String {
 
 /// NVENC sam zamienia RGB na YUV według BT.601, ale plik bez tego opisu podaje barwy RGB.
 const NVENC_COLORS: &str = "setparams=colorspace=smpte170m:range=tv";
+
+/// Z ilu pierwszych ramek wyznaczać początek wejścia.
+const CLOCK_FRAMES: u32 = 60;
 
 struct VideoSource {
     graph: String,
@@ -461,9 +503,11 @@ impl Recorder {
         output_path: &Path,
         microphone: Option<String>,
     ) -> Result<Self, FfmpegError> {
-        let args = build_capture_args(config, &method.encoder, method.capture, output_path)?;
+        let started = Instant::now();
+        let epoch = UNIX_EPOCH.elapsed().ok();
+        let args = build_capture_args(config, &method.encoder, method.capture, epoch, output_path)?;
         let system_audio = if config.audio_system {
-            Some(SystemAudio::start().map_err(FfmpegError::Io)?)
+            Some(SystemAudio::start(started).map_err(FfmpegError::Io)?)
         } else {
             None
         };
@@ -653,8 +697,13 @@ pub fn try_capture(config: &AppConfig, method: &Method, cancelled: impl Fn() -> 
         audio_mic: false,
         ..config.clone()
     };
-    let Ok(mut args) = build_capture_args(&silent, &method.encoder, method.capture, Path::new("-"))
-    else {
+    let Ok(mut args) = build_capture_args(
+        &silent,
+        &method.encoder,
+        method.capture,
+        UNIX_EPOCH.elapsed().ok(),
+        Path::new("-"),
+    ) else {
         return Trial::Fails;
     };
     // Zamiast `-f matroska -`.

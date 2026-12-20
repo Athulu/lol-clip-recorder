@@ -80,3 +80,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Głos w powtórkach (1.1.1)**
   - **Ryzyko:** nikt nie odsłuchał głosu z prawdziwego meczu ani proporcji głosu do gry.
   - **Jak sprawdzić:** powiedz coś podczas akcji i obejrzyj powtórkę w aplikacji.
+- [ ] **Zgodność dźwięku z obrazem (1.1.2)**
+  - **Ryzyko:** zmierzono ją na jednym laptopie z NVIDIĄ. Mikrofonu nie dało się zmierzyć tak jak dźwięku gry.
+  - **Jak sprawdzić:** w powtórce porównaj dźwięk umiejętności z obrazem, na każdym komputerze osobno.

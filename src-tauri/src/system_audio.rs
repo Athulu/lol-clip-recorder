@@ -41,14 +41,15 @@ pub struct SystemAudio {
 }
 
 impl SystemAudio {
-    /// Wraca, gdy potok istnieje i ffmpeg może się z nim połączyć.
-    pub fn start() -> io::Result<Self> {
+    /// Wraca, gdy potok istnieje i ffmpeg może się z nim połączyć. Pierwsza próbka odpowiada
+    /// chwili `started`, a czas do otwarcia urządzenia wypełnia cisza.
+    pub fn start(started: Instant) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_in_thread = Arc::clone(&stop);
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = thread::Builder::new()
             .name("system-audio".to_string())
-            .spawn(move || run(&stop_in_thread, &ready_tx))?;
+            .spawn(move || run(started, &stop_in_thread, &ready_tx))?;
         let audio = Self {
             stop,
             thread: Some(thread),
@@ -69,7 +70,7 @@ impl Drop for SystemAudio {
     }
 }
 
-fn run(stop: &AtomicBool, ready: &mpsc::Sender<io::Result<()>>) {
+fn run(started: Instant, stop: &AtomicBool, ready: &mpsc::Sender<io::Result<()>>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -96,7 +97,7 @@ fn run(stop: &AtomicBool, ready: &mpsc::Sender<io::Result<()>>) {
         let _ = ready.send(Ok(()));
         tokio::select! {
             // Błąd zapisu oznacza, że ffmpeg zamknął potok, czyli nagranie się skończyło.
-            _ = stream(pipe) => {}
+            _ = stream(pipe, started) => {}
             _ = wait_for_stop(stop) => {}
         }
     });
@@ -110,12 +111,11 @@ async fn wait_for_stop(stop: &AtomicBool) {
 
 /// Wysyła dźwięk w tempie zegara. Loopback milczy, gdy nic nie gra, a ffmpeg liczy czas
 /// z liczby próbek, więc luki wypełnia cisza.
-async fn stream(mut pipe: NamedPipeServer) -> io::Result<()> {
+async fn stream(mut pipe: NamedPipeServer, started: Instant) -> io::Result<()> {
     pipe.connect().await?;
 
     // Wynik nie ma znaczenia: przy braku COM przechwytywanie się nie otworzy i popłynie cisza.
     let _ = wasapi::initialize_mta();
-    let started = Instant::now();
     let mut sent_frames: i64 = 0;
     let mut capture: Option<LoopbackCapture> = None;
     let mut last_device_check: Option<Instant> = None;
