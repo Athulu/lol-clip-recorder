@@ -160,10 +160,9 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
     setConfig((current) => current && { ...current, output_dir });
   };
 
-  const secondsField = (field: SecondsField, label: string, hint: string) => (
+  const secondsField = (field: SecondsField, label: string) => (
     <SecondsInput
       label={label}
-      hint={hint}
       min={0}
       max={MAX_SECONDS}
       valid={isValidSeconds(config[field])}
@@ -184,10 +183,7 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
   return (
     <section className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold">{t("settings.title")}</h2>
-          <p className="mt-1 text-sm text-slate-400">{t("settings.autosave")}</p>
-        </div>
+        <h2 className="text-xl font-semibold">{t("settings.title")}</h2>
         <button type="button" className="button shrink-0" onClick={restoreDefaults}>
           <Icon name="undo" />
           {t("settings.restore")}
@@ -221,7 +217,6 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
             />
             <Select
               label={t("settings.quality")}
-              hint={t("settings.qualityHint")}
               value={config.quality}
               options={QUALITIES}
               optionLabel={(value) =>
@@ -235,7 +230,6 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
             />
             <Select
               label={t("settings.encoder")}
-              hint={t("settings.encoderHint")}
               value={config.encoder}
               options={withCurrent(Object.keys(ENCODERS), config.encoder)}
               optionLabel={(value) => ENCODERS[value] ?? value}
@@ -251,13 +245,12 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
             />
             <Toggle
               label={t("settings.audioMic")}
-              hint={t("settings.audioMicHint")}
               checked={config.audio_mic}
               onChange={(audio_mic) => update({ audio_mic })}
             />
             <Select
               label={t("settings.mic")}
-              hint={devicesError ? t("settings.micListFailed", { error: devicesError }) : undefined}
+              error={devicesError ? t("settings.micListFailed", { error: devicesError }) : undefined}
               disabled={!config.audio_mic}
               value={config.mic_device}
               options={microphones}
@@ -267,31 +260,18 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
           </Panel>
 
           <Panel title={t("settings.detection")}>
-            {secondsField(
-              "seconds_before",
-              t("settings.before"),
-              t("settings.beforeHint"),
-            )}
-            {secondsField(
-              "seconds_after",
-              t("settings.after"),
-              t("settings.afterHint"),
-            )}
-            {secondsField(
-              "merge_window",
-              t("settings.merge"),
-              t("settings.mergeHint"),
-            )}
+            {secondsField("seconds_before", t("settings.before"))}
+            {secondsField("seconds_after", t("settings.after"))}
+            {secondsField("merge_window", t("settings.merge"))}
             <Toggle
               label={t("settings.ultimates")}
-              hint={t("settings.ultimatesHint")}
               checked={config.track_ultimates}
               onChange={(track_ultimates) => update({ track_ultimates })}
             />
           </Panel>
 
           <Panel title={t("settings.replay")}>
-            <Field label={t("settings.hotkey")} hint={t("settings.hotkeyHint")}>
+            <Field label={t("settings.hotkey")}>
               {(id) => (
                 <HotkeyInput
                   id={id}
@@ -302,7 +282,6 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
             </Field>
             <SecondsInput
               label={t("settings.replaySeconds")}
-              hint={t("settings.replaySecondsHint")}
               min={MIN_REPLAY_SECONDS}
               max={MAX_REPLAY_SECONDS}
               valid={isValidReplaySeconds(config.replay_seconds)}
@@ -314,7 +293,6 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
           <Panel title={t("settings.storage")}>
             <Select
               label={t("settings.mode")}
-              hint={t("settings.modeHint")}
               value={config.recording_mode}
               options={["full", "actions"]}
               optionLabel={(value) => t(`settings.mode.${value as RecordingMode}`)}
@@ -340,12 +318,10 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
                     />
                   ))}
                 </div>
-                <p className="mt-2 text-xs text-slate-400">{t("settings.keepHint")}</p>
               </div>
             </fieldset>
             <Field
               label={t("settings.folder")}
-              hint={t("settings.folderHint")}
             >
               {(id) => (
                 <FolderInput
@@ -401,11 +377,11 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 interface FieldProps {
   label: string;
-  hint?: string;
+  error?: string;
   children: (id: string) => ReactNode;
 }
 
-function Field({ label, hint, children }: FieldProps) {
+function Field({ label, error, children }: FieldProps) {
   const id = useId();
   return (
     <div className="grid grid-cols-[14rem_1fr] gap-x-4">
@@ -414,7 +390,7 @@ function Field({ label, hint, children }: FieldProps) {
       </label>
       <div className="min-w-0">
         {children(id)}
-        {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+        {error && <p className="mt-1 text-xs text-red-300">{error}</p>}
       </div>
     </div>
   );
@@ -422,7 +398,7 @@ function Field({ label, hint, children }: FieldProps) {
 
 interface SelectProps {
   label: string;
-  hint?: string;
+  error?: string;
   disabled?: boolean;
   value: string;
   options: string[];
@@ -430,9 +406,9 @@ interface SelectProps {
   onChange: (value: string) => void;
 }
 
-function Select({ label, hint, disabled, value, options, optionLabel, onChange }: SelectProps) {
+function Select({ label, error, disabled, value, options, optionLabel, onChange }: SelectProps) {
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} error={error}>
       {(id) => (
         <select
           id={id}
@@ -454,7 +430,6 @@ function Select({ label, hint, disabled, value, options, optionLabel, onChange }
 
 interface SecondsInputProps {
   label: string;
-  hint: string;
   min: number;
   max: number;
   valid: boolean;
@@ -462,9 +437,9 @@ interface SecondsInputProps {
   onChange: (value: number) => void;
 }
 
-function SecondsInput({ label, hint, min, max, valid, value, onChange }: SecondsInputProps) {
+function SecondsInput({ label, min, max, valid, value, onChange }: SecondsInputProps) {
   return (
-    <Field label={label} hint={valid ? hint : t("settings.range", { min, max })}>
+    <Field label={label} error={valid ? undefined : t("settings.range", { min, max })}>
       {(id) => (
         <input
           id={id}
@@ -484,12 +459,11 @@ function SecondsInput({ label, hint, min, max, valid, value, onChange }: Seconds
 
 interface ToggleProps {
   label: string;
-  hint?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function Toggle({ label, hint, checked, onChange }: ToggleProps) {
+function Toggle({ label, checked, onChange }: ToggleProps) {
   return (
     <label className="flex cursor-pointer items-start gap-3 text-sm">
       <input
@@ -499,10 +473,7 @@ function Toggle({ label, hint, checked, onChange }: ToggleProps) {
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
-      <span>
-        {label}
-        {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
-      </span>
+      <span>{label}</span>
     </label>
   );
 }
