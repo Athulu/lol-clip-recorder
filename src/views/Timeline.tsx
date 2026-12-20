@@ -100,11 +100,13 @@ export default function Timeline({
   };
 
   return (
-    <div className="px-14 pt-3 pb-1">
+    <div className="px-14 pt-3 pb-4">
       <div
         ref={axis}
         data-testid="timeline"
         className="group/timeline relative h-12 cursor-pointer touch-none rounded border border-edge bg-panel select-none"
+        // Gdy w oknie jest zaznaczony tekst, przeglądarka zaczęłaby przeciągać tekst zamiast uchwytu.
+        onDragStart={(event) => event.preventDefault()}
         {...dragging(onSeek)}
       >
         {windows.map((window, index) => (
@@ -142,7 +144,14 @@ export default function Timeline({
           left={percent(currentTime)}
           className="z-10 h-full w-0.5 -translate-x-1/2 bg-red-300"
           onStep={onSeek}
-        />
+        >
+          <span
+            data-testid="timeline-time"
+            className="pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded bg-red-300 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-black tabular-nums"
+          >
+            {formatDuration(currentTime)}
+          </span>
+        </Slider>
         {edgeHandle("start", t("timeline.start"))}
         {edgeHandle("end", t("timeline.end"))}
       </div>

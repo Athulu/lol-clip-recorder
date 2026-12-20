@@ -113,7 +113,7 @@ export default function PlayerView({
       const file = path.split(/[\\/]/).pop() ?? "";
       onToast({
         kind: "ok",
-        text: t("player.exported", { path }),
+        text: t("player.exported", { file }),
         action: { label: t("reveal"), icon: "folder", run: () => revealClip(match.id, file).catch(showError) },
       });
       void loadClips();

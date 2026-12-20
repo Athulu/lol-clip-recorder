@@ -2,14 +2,14 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.2.0 |
+| Opisuje wersję | 1.2.1 (jeszcze niewydana; ostatnia wydana to 1.2.0) |
 | Ostatnia zmiana | 2026-12-20 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
 
 - **Zgłaszanie błędu:** wystarczy podać numer punktu, np. „NAG-4 nie działa”. Najpierw warto zajrzeć do [znanych ograniczeń](#14-znane-ograniczenia).
 - **Aktualizowanie:** każda zmiana działania aplikacji zmienia też ten plik, w tym samym commicie. Poprawia się właściwy punkt i dopisuje wiersz w [historii zmian](#16-historia-zmian). Numerów usuniętych punktów nie używa się ponownie.
-- **Starsze dokumenty:** `SPEC.md`, `SPEC-v2.md` i `SPEC-v3.md` to historia decyzji. Gdy mówią co innego, obowiązuje ten plik.
+- **Starsze dokumenty:** `SPEC.md`, `SPEC-v2.md` i `SPEC-v3.md` to historia decyzji. Gdy mówią co innego, obowiązuje ten plik. `SPEC-v4.md` to propozycja zmian, która jeszcze nie działa w aplikacji.
 
 ## Spis treści
 
@@ -169,11 +169,11 @@ LoLClips\
 - **WID-2.** W trybie „Tylko akcje” każda akcja to osobny film. Na początku otwiera się pierwsza powtórka, kliknięcie innej ją wczytuje, a oś czasu obejmuje tylko tę powtórkę.
 - **WID-3.** Lista „Akcje” ma kafelki jednakowej wysokości: czas, długość i etykiety. Takie same akcje są łączone, np. „Asysta ×3”. Gdy etykiet jest więcej niż 4, widać 3 i liczbę pozostałych. Czasy pojawiają się po najechaniu na etykietę.
 - **WID-4.** Nad akcjami są „Moje klipy” z tego meczu, czyli klipy wycięte ręcznie. Nowy klip pojawia się tam od razu po eksporcie. Bez klipów tej grupy nie ma.
-- **WID-5.** Oś czasu pokazuje kolorowe znaczniki akcji, zielony znacznik naciśnięcia skrótu, pozycję filmu i zaznaczenie z uchwytami. W trybie „Cały mecz” także pasy okien. Czasy zaznaczenia widać po najechaniu.
+- **WID-5.** Oś czasu pokazuje kolorowe znaczniki akcji, zielony znacznik naciśnięcia skrótu, pozycję filmu i zaznaczenie z uchwytami. W trybie „Cały mecz” także pasy okien. Pod pozycją filmu zawsze widać aktualną sekundę odtwarzanego pliku, a czasy zaznaczenia widać po najechaniu.
 - **WID-6.** Ikona folderu przy akcji pokazuje jej plik. W trybie „Cały mecz” pierwsze kliknięcie najpierw zapisuje powtórkę.
-- **WID-7.** Przeciągany uchwyt zatrzymuje film, pokazuje wybraną klatkę i nie minie drugiego uchwytu. Najkrótsze zaznaczenie to 1 s.
+- **WID-7.** Przeciągany uchwyt zatrzymuje film, pokazuje wybraną klatkę i nie minie drugiego uchwytu. Działa też wtedy, gdy w oknie jest zaznaczony tekst. Najkrótsze zaznaczenie to 1 s.
 - **WID-8.** „Ustaw start” i „Ustaw koniec” przenoszą uchwyt do bieżącej chwili filmu. Gdy minąłby drugi uchwyt, przesuwa się całe zaznaczenie.
-- **WID-9.** „Eksportuj” zapisuje zaznaczenie jako MP4 ze wszystkimi ścieżkami dźwięku, bez ponownego kodowania. Powiadomienie ma przycisk „Pokaż w folderze”.
+- **WID-9.** „Eksportuj” zapisuje zaznaczenie jako MP4 ze wszystkimi ścieżkami dźwięku, bez ponownego kodowania. Powiadomienie podaje nazwę pliku, ma przycisk „Pokaż w folderze” i nie zasłania osi czasu.
 - **WID-10.** Gdy pliku powtórki już nie ma na dysku, jej kafelek jest nieaktywny i mówi o tym.
 
 ## 11. Odtwarzacz
@@ -281,6 +281,7 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
+| 1.2.1 | niewydana | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |
 | 1.2.0 | 2026-12-20 | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
 | 1.2.0 | 2026-12-20 | Aktualizacja z ustawień. Powstała ta specyfikacja | APL-4 do APL-7 |
 | 1.1.2 | 2026-12-20 | Dźwięk zgodny z obrazem | DZW-7, DZW-8 |
