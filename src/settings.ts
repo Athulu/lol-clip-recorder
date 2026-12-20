@@ -81,7 +81,8 @@ export const QUALITIES = Object.keys(BITS_PER_PIXEL) as Quality[];
 /** Przybliżony rozmiar godziny nagrania w GB. */
 export function hourSize(config: AppConfig, quality: Quality): number {
   const [width, height] = config.resolution.split("x").map(Number);
-  const tracks = Number(config.audio_system) + Number(config.audio_mic);
+  // Przy obu źródłach dochodzi trzecia ścieżka, na której słychać je razem.
+  const tracks = [0, 1, 3][Number(config.audio_system) + Number(config.audio_mic)];
   const video = width * height * config.fps * BITS_PER_PIXEL[quality];
   return ((video + tracks * AUDIO_TRACK_BPS) * 3600) / 8 / 1e9;
 }

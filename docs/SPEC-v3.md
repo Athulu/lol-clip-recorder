@@ -135,3 +135,7 @@ W razie różnic ta sekcja jest ważniejsza niż `SPEC.md` i `SPEC-v2.md`.
 - **Sposoby bez RAM:** gdy ekran obsługuje ta sama karta, która koduje, klatki przekazuje `ddagrab`. NVIDIA w laptopie z ekranem na innej karcie używa `gfxcapture`. Przechwytywanie AMF (`vsrc_amf`) jest najlżejsze, ale pomija kursor myszy i zmienia kolory, więc nie jest używane.
 - **Lista w ustawieniach** zawiera „Automatycznie” z nazwą wybranego enkodera, działające enkodery i obecnie wybrany.
 - **Wydawanie:** wypchnięcie znacznika `v*` uruchamia `.github/workflows/release.yml`, który buduje instalator i publikuje release z opisem z `docs/release-notes.md`.
+
+## 10. Głos razem z grą (wersja 1.1.1)
+
+Odtwarzacze, także ten w aplikacji, grają tylko pierwszą ścieżkę dźwiękową, więc głosu z mikrofonu nie było słychać. Gdy włączone są dźwięk systemowy i mikrofon, plik ma trzy ścieżki: razem, sam dźwięk systemowy, sam mikrofon. Przy jednym źródle zostaje jedna ścieżka. Wcześniejsze nagrania zostają bez zmian.

@@ -208,20 +208,97 @@ fn hevc_clip_gets_compatible_tag() {
 }
 
 #[test]
-fn system_audio_and_microphone_are_separate_tracks() {
+fn mixed_audio_comes_before_separate_tracks() {
     let args = record_args(&config());
 
+    assert!(has(
+        &args,
+        &["-map", "[mix]", "-metadata:s:a:0", "title=Razem"]
+    ));
     assert!(has(&args, &["-i", "audio=Mikrofon (USB)"]));
     assert!(has(&args, &["-i", &system_audio::pipe_path()]));
     assert!(has(&args, &["-map", "2:v"]));
     assert!(has(
         &args,
-        &["-map", "1:a", "-metadata:s:a:0", "title=System"]
+        &["-map", "1:a", "-metadata:s:a:1", "title=System"]
     ));
     assert!(has(
         &args,
-        &["-map", "0:a", "-metadata:s:a:1", "title=Mikrofon"]
+        &["-map", "0:a", "-metadata:s:a:2", "title=Mikrofon"]
     ));
+}
+
+#[test]
+fn mix_contains_both_sources_at_full_volume() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("mix.wav");
+    #[rustfmt::skip]
+    run("ffmpeg", &[
+        "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=3000:sample_rate=44100:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=48000:duration=2",
+        "-filter_complex", &mix_graph(1, 0), "-map", "[mix]",
+    ], &output);
+
+    let level = |filter: &str| {
+        let result = Command::new("ffmpeg")
+            .args(["-hide_banner", "-i"])
+            .arg(&output)
+            .args(["-af", &format!("{filter},volumedetect"), "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&result.stderr).into_owned();
+        let (_, value) = log.split_once("mean_volume: ").unwrap();
+        value
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    // Sam `sine` ma średnio -21 dB, a zamiana mono na stereo odejmuje 3 dB.
+    for filter in [
+        "lowpass=f=900:p=2,lowpass=f=900",
+        "highpass=f=1000:p=2,highpass=f=1000",
+    ] {
+        let volume = level(filter);
+        assert!((-25.5..=-22.5).contains(&volume), "{filter}: {volume}");
+    }
+}
+
+/// Nagrywa przez 5 s ekran, dźwięk systemowy i domyślny mikrofon do folderu tymczasowego.
+#[test]
+#[ignore = "wymaga pulpitu, GPU i mikrofonu: cargo test -- --ignored"]
+fn records_real_microphone_into_the_mix() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("match.mkv");
+    let recorder = Recorder::start(&AppConfig::default(), &output).unwrap();
+    assert!(recorder.microphone().is_some());
+    thread::sleep(Duration::from_secs(5));
+    recorder.stop().unwrap();
+
+    assert_eq!(stream_types(&output), ["video", "audio", "audio", "audio"]);
+    let mut ends = [0.0_f64; 4];
+    for packet in probe("packet=stream_index,pts_time", &output) {
+        let (stream, time) = packet.split_once(',').unwrap();
+        let end = &mut ends[stream.parse::<usize>().unwrap()];
+        *end = end.max(time.parse().unwrap());
+    }
+    for end in ends {
+        assert!((end - ends[0]).abs() < 0.5, "{ends:?}");
+    }
+    for track in 0..3 {
+        let result = Command::new("ffmpeg")
+            .args(["-hide_banner", "-i"])
+            .arg(&output)
+            .args(["-map", &format!("0:a:{track}"), "-af", "volumedetect"])
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&result.stderr).into_owned();
+        let volume = log.lines().filter(|line| line.contains("_volume:"));
+        eprintln!("{track}: {}", volume.collect::<Vec<_>>().join(" "));
+    }
 }
 
 #[test]

@@ -77,3 +77,6 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Nagrywanie bez RAM w meczu (1.1.0)**
   - **Ryzyko:** próby widzą tylko pulpit, a nie obraz z gry. Intel i komputery z jedną kartą nie były sprawdzone.
   - **Jak sprawdzić:** nagraj mecz z enkoderem „Automatycznie”, w trakcie przełącz się z gry i wróć. Obejrzyj płynność, kursor i zgodność dźwięku z obrazem.
+- [ ] **Głos w powtórkach (1.1.1)**
+  - **Ryzyko:** nikt nie odsłuchał głosu z prawdziwego meczu ani proporcji głosu do gry.
+  - **Jak sprawdzić:** powiedz coś podczas akcji i obejrzyj powtórkę w aplikacji.

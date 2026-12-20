@@ -216,8 +216,9 @@ fn parse_resolution(resolution: &str) -> Option<(u32, u32)> {
 
 /// Argumenty ffmpeg nagrywające główny monitor do pliku `.mkv`.
 ///
-/// Ścieżka 1 to dźwięk systemowy, a 2 to mikrofon; wyłączone są pomijane. Dźwięk systemowy
-/// jest czytany z potoku, który obsługuje [`Recorder`]. `mic_device` musi być nazwą z
+/// Ścieżka 1 to dźwięk systemowy razem z mikrofonem, bo odtwarzacze grają tylko pierwszą.
+/// Za nią są osobno dźwięk systemowy i mikrofon. Gdy jedno z nich jest wyłączone, zostaje
+/// sama ścieżka drugiego. Dźwięk systemowy jest czytany z potoku, który obsługuje [`Recorder`]. `mic_device` musi być nazwą z
 /// [`list_audio_devices`]; wartość `default` zamienia na nią [`Recorder::start`].
 /// Enkoder `auto` oznacza tu pierwszy z [`SUPPORTED_ENCODERS`].
 pub fn build_record_args(
@@ -289,6 +290,11 @@ fn build_capture_args(
         }
     }
     let mut track = 0;
+    if let (Some(system), Some(mic)) = (system_input, mic_input) {
+        push(&["-filter_complex", &mix_graph(system, mic)]);
+        push(&["-map", "[mix]", "-metadata:s:a:0", "title=Razem"]);
+        track += 1;
+    }
     for (input, title) in [(system_input, "System"), (mic_input, "Mikrofon")] {
         let Some(input) = input else { continue };
         push(&["-map", &format!("{input}:a")]);
@@ -325,6 +331,16 @@ fn build_capture_args(
     push(&["-f", "matroska"]);
     args.push(output_path.into());
     Ok(args)
+}
+
+/// Suma dwóch wejść dźwiękowych bez ściszania; ogranicznik chroni przed przesterowaniem.
+fn mix_graph(system: usize, mic: usize) -> String {
+    let source = "aresample=async=1000,aformat=sample_rates=48000:channel_layouts=stereo";
+    format!(
+        "[{system}:a]{source}[system];[{mic}:a]{source}[mic];\
+         [system][mic]amix=inputs=2:duration=longest:normalize=0,\
+         alimiter=limit=0.95:level=disabled[mix]"
+    )
 }
 
 /// NVENC sam zamienia RGB na YUV według BT.601, ale plik bez tego opisu podaje barwy RGB.

@@ -14,7 +14,7 @@ A lightweight Windows app that records your League of Legends matches, finds the
 - **Instant replay shortcut.** Press `Ctrl + F3` during a match to save the last 15 seconds. Both the shortcut and the length can be changed.
 - **Timeline and clip export.** Jump between actions, drag the handles around the part you want, and export it as MP4 without re-encoding.
 - **Automatic hardware encoding.** The app tests your graphics cards on first start and picks the lightest method that works. You can also choose H.264 or HEVC on NVIDIA (NVENC), AMD (AMF) or Intel (Quick Sync) yourself.
-- **Separate audio tracks** for system sound and microphone.
+- **Your voice together with the game sound**, plus separate audio tracks for system sound and microphone.
 - **English and Polish interface.**
 
 ## Screenshots

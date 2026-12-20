@@ -178,7 +178,7 @@ test("rozmiar godziny nagrania zgadza się z pomiarem", () => {
   const sizes = (["high", "balanced", "small"] as const).map((quality) =>
     hourSize(DEFAULT_CONFIG, quality).toFixed(1),
   );
-  assert.deepEqual(sizes, ["5.7", "3.7", "2.8"]);
+  assert.deepEqual(sizes, ["5.8", "3.8", "2.9"]);
 });
 
 test("bieżąca wartość spoza listy pozostaje do wyboru", () => {
