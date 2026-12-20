@@ -413,7 +413,8 @@ fn recorder_reports_why_ffmpeg_failed_and_keeps_existing_file() {
 }
 
 /// Nagrywa przez 4 s prawdziwy ekran i dźwięk systemowy (bez mikrofonu) do folderu
-/// tymczasowego, odtwarzając prawie niesłyszalny ton. `LOL_CLIP_ENCODER` wybiera enkoder inny niż domyślny.
+/// tymczasowego, odtwarzając prawie niesłyszalny ton. `LOL_CLIP_ENCODER` wybiera enkoder inny
+/// niż domyślny, a `LOL_CLIP_CAPTURE` (np. `nvenc_other_screen`) drogę klatek inną niż przez RAM.
 #[test]
 #[ignore = "wymaga pulpitu i GPU: cargo test -- --ignored"]
 fn records_real_desktop_with_system_audio() {
@@ -427,7 +428,16 @@ fn records_real_desktop_with_system_audio() {
         config.encoder = encoder;
     }
 
-    let recorder = Recorder::start(&config, &output).unwrap();
+    let recorder = match std::env::var("LOL_CLIP_CAPTURE") {
+        Ok(capture) => {
+            let method = Method {
+                encoder: config.encoder.replace(AUTO_ENCODER, SUPPORTED_ENCODERS[0]),
+                capture: serde_json::from_value(capture.into()).unwrap(),
+            };
+            Recorder::start_with(&config, &[method], &output).unwrap()
+        }
+        Err(_) => Recorder::start(&config, &output).unwrap(),
+    };
     assert_eq!(recorder.microphone(), None);
     #[rustfmt::skip]
     let tone = Command::new("ffplay").args([

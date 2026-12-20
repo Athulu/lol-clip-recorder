@@ -327,6 +327,9 @@ fn build_capture_args(
     Ok(args)
 }
 
+/// NVENC sam zamienia RGB na YUV według BT.601, ale plik bez tego opisu podaje barwy RGB.
+const NVENC_COLORS: &str = "setparams=colorspace=smpte170m:range=tv";
+
 struct VideoSource {
     graph: String,
     /// Karta, na której ma powstać obraz; `None` oznacza tę, która obsługuje ekran.
@@ -350,14 +353,19 @@ fn video_source(capture: Capture, (width, height): (u32, u32), fps: u32) -> Vide
                 "ddagrab=output_idx=0:framerate={fps},hwdownload,format=bgra"
             ))
         },
-        Capture::Amf => source(format!("vsrc_amf=framerate={fps}")),
+        // Nie `vsrc_amf`: pomija kursor myszy i zmienia kolory.
+        Capture::Amf => source(format!("ddagrab=output_idx=0:framerate={fps}")),
         Capture::Qsv => source(format!(
             "ddagrab=output_idx=0:framerate={fps},hwmap=derive_device=qsv,vpp_qsv=format=nv12"
         )),
-        Capture::Nvenc => source(format!("ddagrab=output_idx=0:framerate={fps}")),
+        Capture::Nvenc => source(format!(
+            "ddagrab=output_idx=0:framerate={fps},{NVENC_COLORS}"
+        )),
         Capture::NvencOtherScreen => VideoSource {
             device: Some("d3d11va=gpu,vendor_id=0x10de"),
-            ..source(format!("gfxcapture=monitor_idx=0:max_framerate={fps}"))
+            ..source(format!(
+                "gfxcapture=monitor_idx=0:max_framerate={fps},{NVENC_COLORS}"
+            ))
         },
     }
 }

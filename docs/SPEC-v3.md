@@ -132,5 +132,6 @@ W razie różnic ta sekcja jest ważniejsza niż `SPEC.md` i `SPEC-v2.md`.
 - **Wynik** trafia do `encoders.json` obok `config.json`.
 - **Nagrywanie bez RAM** działa tylko w rozdzielczości ekranu. W innych przypadkach, i gdy metoda nie ruszy, nagrywa dotychczasowa droga przez RAM. Metoda, która przerwie nagranie w trakcie meczu, jest wyłączana na następne.
 - **Kolejność wyboru:** bez RAM na AMD, Intelu, NVIDII, a potem przez RAM na NVIDII, Intelu, AMD. Układ zintegrowany jest pierwszy, aby karta NVIDIA została dla gry. Automat używa tylko H.264.
+- **Sposoby bez RAM:** gdy ekran obsługuje ta sama karta, która koduje, klatki przekazuje `ddagrab`. NVIDIA w laptopie z ekranem na innej karcie używa `gfxcapture`. Przechwytywanie AMF (`vsrc_amf`) jest najlżejsze, ale pomija kursor myszy i zmienia kolory, więc nie jest używane.
 - **Lista w ustawieniach** zawiera „Automatycznie” z nazwą wybranego enkodera, działające enkodery i obecnie wybrany.
 - **Wydawanie:** wypchnięcie znacznika `v*` uruchamia `.github/workflows/release.yml`, który buduje instalator i publikuje release z opisem z `docs/release-notes.md`.
