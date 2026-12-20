@@ -31,10 +31,10 @@ export default function TitleBar() {
   );
 
   return (
-    <header data-tauri-drag-region className="flex h-13 shrink-0 select-none">
+    <header data-tauri-drag-region className="flex h-11.5 shrink-0 select-none">
       {/* Bez zdarzeń myszy, aby za logo i nazwę też dało się przeciągać okno. */}
       <div className="pointer-events-none flex flex-1 items-center gap-2.5 pl-3">
-        <img src={logo} alt="" className="size-9.5" />
+        <img src={logo} alt="" className="size-8.5" />
         <h1 className="text-sm font-semibold">LoL Clip Recorder</h1>
       </div>
       {windowButton(t("window.minimize"), "M1 5.5h9", () => appWindow.minimize(), "hover:bg-edge")}

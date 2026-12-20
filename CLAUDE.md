@@ -1,5 +1,5 @@
 # Instrukcje dla projektu
-- Pełna specyfikacja znajduje się w pliku `SPEC.md` — zawsze stosuj się do jej architektury, modeli danych i zasad.
+- Pełna specyfikacja znajduje się w pliku `docs/SPEC.md` (nowsze zmiany: `docs/SPEC-v2.md` i `docs/SPEC-v3.md`) — zawsze stosuj się do jej architektury, modeli danych i zasad.
 - Realizujemy projekt etapami. W danej sesji rób wyłącznie wskazany etap.
 - Po zmianach zawsze uruchamiaj `cargo test` (i `npm run build`, jeśli zmieniałeś frontend).
 - Nie modyfikuj istniejącego API ani działających testów z poprzednich etapów.

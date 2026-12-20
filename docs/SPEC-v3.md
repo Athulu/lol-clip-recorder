@@ -75,10 +75,10 @@ Skróty nie działają, gdy przycisk, suwak lub uchwyt osi czasu został wybrany
 
 ## 4. Ikona
 
-![Podgląd ikony](docs/spec-v3/ikona-podglad.png)
+![Podgląd ikony](ikona-podglad.png)
 
 - **Przycięcie:** z wycinka zostaje sam zaokrąglony kwadrat. Ciemne tło zrzutu znika, a rogi są przezroczyste.
-- **Ostrość:** kwadrat na wycinku ma tylko 105 × 105 pikseli, a Windows używa ikon do 256 × 256. Samo powiększenie byłoby rozmyte, co widać na podglądzie po lewej. Ikona jest więc odtworzona jako grafika wektorowa: `docs/spec-v3/ikona.svg`.
+- **Ostrość:** kwadrat na wycinku ma tylko 105 × 105 pikseli, a Windows używa ikon do 256 × 256. Samo powiększenie byłoby rozmyte, co widać na podglądzie po lewej. Ikona jest więc odtworzona jako grafika wektorowa: `src-tauri/icons/ikona.svg`.
 - **Gdzie się pojawi:** pasek tytułu okna, pasek zadań, skróty, menu Start i instalator.
 - W rozmiarze 16 pikseli miecz jest ledwo czytelny. **Propozycja:** w rozmiarach 16 i 24 ikona zostaje uproszczona do samego klapsa.
 - Windows przechowuje stare ikony w pamięci podręcznej, więc po instalacji skrót może przez jakiś czas pokazywać poprzednią.
@@ -113,7 +113,7 @@ Propozycje są już wpisane w specyfikację. Wystarczy wskazać te, które mają
 Zgłoszone przez użytkownika po próbie wersji 0.3.0. W razie różnic ta sekcja jest ważniejsza niż wcześniejsze opisy, także w `SPEC.md` i `SPEC-v2.md`.
 
 - Przycisk usuwania na kafelku i powrót to same ikony. Każdy przycisk z napisem ma też ikonę (`src/views/Icon.tsx`).
-- Okno nie ma paska Windows. Własny pasek (`src/views/TitleBar.tsx`) ma logo z nazwą i przyciski okna, a pod nim po lewej jest pasek ikon: Mecze, Moje klipy i na dole Ustawienia. Nazwy ikon widać po najechaniu. Przewija się sama treść.
+- Okno nie ma paska Windows. Własny pasek (`src/views/TitleBar.tsx`) ma logo z nazwą i kwadratowe przyciski okna (46 × 46 pikseli), a pod nim po lewej jest pasek ikon: Mecze, Moje klipy i na dole Ustawienia. Nazwy ikon widać po najechaniu. Przewija się sama treść.
 - Czasy zaznaczenia widać po najechaniu na oś czasu (albo przy fokusie z klawiatury). Licznik czasu pod filmem zniknął.
 - Ustawienia zapisują się przy każdej zmianie, a folder nagrań po wyjściu z pola. Błędne wartości nie trafiają do pliku.
 - „Przywróć domyślne” zostawia folder nagrań i pozwala cofnąć operację.
