@@ -476,6 +476,7 @@ mod tests {
         AppConfig {
             output_dir: library::path_text(dir),
             seconds_before: 3,
+            recording_mode: RecordingMode::Full,
             ..AppConfig::default()
         }
     }

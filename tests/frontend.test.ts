@@ -8,9 +8,9 @@ import {
   DEFAULT_CONFIG,
   KEEP_GROUPS,
   hourSize,
-  isValidConfig,
   keepsGroup,
   toggleGroup,
+  validChange,
   withCurrent,
 } from "../src/settings.ts";
 import {
@@ -144,14 +144,21 @@ test("ikona postaci dla nazw różnych od identyfikatora", () => {
   assert.equal(iconUrl(null, "Wukong"), null);
 });
 
-test("ustawienia z błędnymi sekundami nie przechodzą", () => {
-  assert.ok(isValidConfig(DEFAULT_CONFIG));
+test("błędne sekundy nie trafiają do zapisu", () => {
+  assert.deepEqual(validChange(DEFAULT_CONFIG), DEFAULT_CONFIG);
   for (const merge_window of [Number.NaN, -1, 1.5, 301]) {
-    assert.ok(!isValidConfig({ ...DEFAULT_CONFIG, merge_window }));
+    assert.deepEqual(validChange({ merge_window }), {});
+    assert.deepEqual(validChange({ merge_window, fps: 30 }), { fps: 30 });
   }
   for (const replay_seconds of [Number.NaN, 4, 15.5, 121]) {
-    assert.ok(!isValidConfig({ ...DEFAULT_CONFIG, replay_seconds }));
+    assert.deepEqual(validChange({ replay_seconds }), {});
   }
+  assert.deepEqual(validChange({ seconds_before: 0 }), { seconds_before: 0 });
+});
+
+test("ustawienia domyślne: tylko akcje i język angielski", () => {
+  assert.equal(DEFAULT_CONFIG.recording_mode, "actions");
+  assert.equal(DEFAULT_CONFIG.language, "en");
 });
 
 test("wybór zachowywanych akcji obejmuje całe grupy", () => {

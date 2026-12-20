@@ -13,8 +13,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   seconds_after: 10,
   merge_window: 10,
   track_ultimates: true,
-  language: "pl",
-  recording_mode: "full",
+  language: "en",
+  recording_mode: "actions",
   keep_events: [
     "ChampionKill",
     "Assist",
@@ -80,9 +80,15 @@ export const MAX_REPLAY_SECONDS = 120;
 export const isValidReplaySeconds = (value: number) =>
   Number.isInteger(value) && value >= MIN_REPLAY_SECONDS && value <= MAX_REPLAY_SECONDS;
 
-export const isValidConfig = (config: AppConfig) =>
-  [config.seconds_before, config.seconds_after, config.merge_window].every(isValidSeconds) &&
-  isValidReplaySeconds(config.replay_seconds);
+/** Pomija niedokończone liczby, np. puste pole, więc w pliku zostaje poprzednia wartość. */
+export function validChange(change: Partial<AppConfig>): Partial<AppConfig> {
+  const result = { ...change };
+  for (const field of ["seconds_before", "seconds_after", "merge_window"] as const) {
+    if (!isValidSeconds(result[field] ?? 0)) delete result[field];
+  }
+  if (!isValidReplaySeconds(result.replay_seconds ?? MIN_REPLAY_SECONDS)) delete result.replay_seconds;
+  return result;
+}
 
 /** Dokłada bieżącą wartość, gdy nie ma jej na liście, np. po ręcznej edycji `config.json`. */
 export const withCurrent = <T>(options: T[], current: T): T[] =>

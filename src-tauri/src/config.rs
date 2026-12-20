@@ -115,6 +115,7 @@ pub(crate) fn write_atomically(path: &Path, contents: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{Language, RecordingMode};
     use tempfile::tempdir;
 
     const OUTPUT_DIR: &str = "Videos/LoLClips";
@@ -170,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_fields_use_defaults() {
+    fn missing_fields_use_defaults_but_keep_old_language_and_mode() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("config.json");
         fs::write(&path, r#"{ "fps": 30 }"#).unwrap();
@@ -180,6 +181,8 @@ mod tests {
         let expected = AppConfig {
             fps: 30,
             output_dir: OUTPUT_DIR.to_string(),
+            language: Language::Polish,
+            recording_mode: RecordingMode::Full,
             ..AppConfig::default()
         };
         assert_eq!(config, expected);

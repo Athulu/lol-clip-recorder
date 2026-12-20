@@ -6,6 +6,7 @@ import type { ClipInfo, ErrorInfo, Language, MatchMetadata } from "./types";
 import ClipView from "./views/ClipView";
 import HistoryView, { type HistoryTab } from "./views/HistoryView";
 import PlayerView from "./views/PlayerView";
+import Icon, { type IconName } from "./views/Icon";
 import SettingsView from "./views/SettingsView";
 import Toast, { type ToastMessage } from "./views/Toast";
 
@@ -47,24 +48,27 @@ export default function App() {
   // Czeka na ustawienia, aby interfejs nie mignął w innym języku.
   if (language === null) return null;
 
-  const navButton = (name: "history" | "settings", label: string) => (
+  // Odtwarzacz i klip należą do historii.
+  const section = view.name === "settings" ? "settings" : "history";
+  const navButton = (name: "history" | "settings", icon: IconName, label: string) => (
     <button
       type="button"
-      aria-current={view.name === name ? "page" : undefined}
+      aria-current={section === name ? "page" : undefined}
       onClick={() => setView({ name })}
-      className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-slate-300 hover:bg-edge aria-[current]:bg-edge aria-[current]:text-white"
+      className="flex min-w-40 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-2 text-sm font-medium text-slate-400 hover:text-white aria-[current]:bg-accent aria-[current]:text-white"
     >
+      <Icon name={icon} />
       {label}
     </button>
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-6 border-b border-edge bg-panel px-6 py-3">
-        <h1 className="text-lg font-semibold">LoL Clip Recorder</h1>
-        <nav aria-label={t("nav.label")} className="flex gap-1">
-          {navButton("history", t("nav.history"))}
-          {navButton("settings", t("nav.settings"))}
+    <div className="flex h-screen flex-col">
+      <header className="flex shrink-0 justify-center border-b border-edge bg-panel px-6 py-2">
+        <h1 className="sr-only">LoL Clip Recorder</h1>
+        <nav aria-label={t("nav.label")} className="flex gap-1 rounded-xl bg-background p-1">
+          {navButton("history", "history", t("nav.history"))}
+          {navButton("settings", "settings", t("nav.settings"))}
         </nav>
       </header>
       {recordingError && (
@@ -80,7 +84,8 @@ export default function App() {
           onClose={() => setNotices(notices.filter((other) => other !== notice))}
         />
       ))}
-      <main className="flex-1 p-6">
+      {/* Przewija się sama treść, więc pasek przewijania zaczyna się pod nagłówkiem. */}
+      <main key={view.name} className="min-h-0 flex-1 overflow-y-auto p-6">
         {view.name === "history" && (
           <HistoryView
             tab={historyTab}
@@ -90,7 +95,9 @@ export default function App() {
             onToast={setToast}
           />
         )}
-        {view.name === "settings" && <SettingsView onLanguage={changeLanguage} />}
+        {view.name === "settings" && (
+          <SettingsView onLanguage={changeLanguage} onToast={setToast} />
+        )}
         {view.name === "player" && (
           <PlayerView
             match={view.match}
@@ -118,10 +125,11 @@ function Banner({ text, onClose }: { text: string; onClose: () => void }) {
   return (
     <div
       role="alert"
-      className="flex items-center justify-between gap-4 border-b border-death/50 bg-death/10 px-6 py-3 text-sm"
+      className="flex shrink-0 items-center justify-between gap-4 border-b border-death/50 bg-death/10 px-6 py-3 text-sm"
     >
       <span className="min-w-0 break-words">{text}</span>
       <button type="button" className="button shrink-0" onClick={onClose}>
+        <Icon name="close" />
         {t("close")}
       </button>
     </div>

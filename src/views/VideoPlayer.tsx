@@ -40,8 +40,7 @@ interface VideoPlayerProps {
   /** Ogranicza wysokość filmu poza pełnym ekranem. */
   className: string;
   /** Także od razu po przewinięciu, zanim film pokaże nową klatkę. */
-  onTime: (time: number) => void;
-  onDuration?: (duration: number) => void;
+  onTime?: (time: number) => void;
   onError: () => void;
 }
 
@@ -52,7 +51,6 @@ export default function VideoPlayer({
   autoPlay,
   className,
   onTime,
-  onDuration,
   onError,
 }: VideoPlayerProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -76,7 +74,7 @@ export default function VideoPlayer({
 
   const showTime = (value: number) => {
     setTime(value);
-    onTime(value);
+    onTime?.(value);
   };
 
   /** W trakcie przewijania zapamiętuje tylko ostatni cel, aby przeciąganie się nie zacinało. */
@@ -221,7 +219,6 @@ export default function VideoPlayer({
           const length = event.currentTarget.duration;
           if (!Number.isFinite(length)) return;
           setDuration(length);
-          onDuration?.(length);
         }}
         onSeeked={finishSeek}
         onError={onError}

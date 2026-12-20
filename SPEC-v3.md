@@ -107,3 +107,14 @@ Propozycje są już wpisane w specyfikację. Wystarczy wskazać te, które mają
 1. **Pełny ekran.** Propozycja: kontrolki znikają po 2 sekundach bez ruchu myszą, bo nie da się z niego zjechać kursorem.
 2. **Zmiana prędkości i obraz w obrazie.** Propozycja: znikają razem z menu.
 3. **Najmniejsza ikona.** Propozycja: w rozmiarach 16 i 24 pikseli bez miecza.
+
+## 8. Zmiany po etapie 16 (wersja 0.4.0)
+
+Zgłoszone przez użytkownika po próbie wersji 0.3.0. W razie różnic ta sekcja jest ważniejsza niż wcześniejsze opisy, także w `SPEC.md` i `SPEC-v2.md`.
+
+- Przycisk usuwania na kafelku i powrót to same ikony. Każdy przycisk z napisem ma też ikonę (`src/views/Icon.tsx`).
+- Nagłówek zawiera tylko wyśrodkowane zakładki. Przewija się sama treść pod nim.
+- Czasy zaznaczenia widać po najechaniu na oś czasu (albo przy fokusie z klawiatury). Licznik czasu pod filmem zniknął.
+- Ustawienia zapisują się przy każdej zmianie, a folder nagrań po wyjściu z pola. Błędne wartości nie trafiają do pliku.
+- „Przywróć domyślne” zostawia folder nagrań i pozwala cofnąć operację.
+- Nowa instalacja zaczyna od trybu „Tylko akcje” i języka angielskiego. Istniejący `config.json` bez tych pól zostaje przy pełnym nagraniu i polskim.

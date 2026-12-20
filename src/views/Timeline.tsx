@@ -91,7 +91,7 @@ export default function Timeline({
         {...dragging((time) => onEdge(edge, time), range[edge])}
       >
         <span
-          className={`absolute -top-6 text-xs whitespace-nowrap tabular-nums ${edge === "start" ? "right-0" : "left-0"}`}
+          className={`pointer-events-none absolute -top-6 hidden rounded bg-black/80 px-1.5 py-0.5 text-xs whitespace-nowrap tabular-nums group-hover/timeline:block group-has-focus-visible/timeline:block ${edge === "start" ? "right-0" : "left-0"}`}
         >
           {formatDuration(range[edge])}
         </span>
@@ -100,11 +100,11 @@ export default function Timeline({
   };
 
   return (
-    <div className="px-14 pt-7 pb-1">
+    <div className="px-14 pt-3 pb-1">
       <div
         ref={axis}
         data-testid="timeline"
-        className="relative h-12 cursor-pointer touch-none rounded border border-edge bg-panel select-none"
+        className="group/timeline relative h-12 cursor-pointer touch-none rounded border border-edge bg-panel select-none"
         {...dragging(onSeek)}
       >
         {windows.map((window, index) => (

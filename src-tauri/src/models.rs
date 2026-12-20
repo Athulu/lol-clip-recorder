@@ -18,7 +18,11 @@ pub struct AppConfig {
     pub seconds_after: u64,
     pub merge_window: u64,
     pub track_ultimates: bool,
+    /// Pliki sprzed tego pola zostają przy polskim, choć nowa instalacja zaczyna od angielskiego.
+    #[serde(default = "Language::default")]
     pub language: Language,
+    /// W plikach sprzed tego pola zostaje pełne nagranie, aby nic nie zaczęło znikać samo.
+    #[serde(default = "RecordingMode::default")]
     pub recording_mode: RecordingMode,
     /// Akcje, dla których tryb „Tylko akcje” zostawia powtórkę.
     pub keep_events: Vec<EventType>,
@@ -62,8 +66,8 @@ impl Default for AppConfig {
             seconds_after: 10,
             merge_window: 10,
             track_ultimates: true,
-            language: Language::Polish,
-            recording_mode: RecordingMode::Full,
+            language: Language::English,
+            recording_mode: RecordingMode::Actions,
             keep_events: EventType::ALL.to_vec(),
             replay_hotkey: "F3".to_string(),
             replay_seconds: 15,
@@ -255,8 +259,8 @@ mod tests {
                 "seconds_after": 10,
                 "merge_window": 10,
                 "track_ultimates": true,
-                "language": "pl",
-                "recording_mode": "full",
+                "language": "en",
+                "recording_mode": "actions",
                 "keep_events": [
                     "ChampionKill", "Assist", "Death", "DragonKill",
                     "ElderKill", "BaronKill", "TurretKilled", "UltimateUsed"

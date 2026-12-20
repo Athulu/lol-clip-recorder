@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { t } from "../i18n";
+import Icon, { type IconName } from "./Icon";
 
 const VISIBLE_MS = 6000;
 
 export interface ToastMessage {
   kind: "ok" | "error";
   text: string;
-  action?: { label: string; run: () => void };
+  action?: { label: string; icon: IconName; run: () => void };
 }
 
 interface ToastProps {
@@ -31,10 +32,12 @@ export default function Toast({ toast, onClose }: ToastProps) {
           <span className="min-w-0 wrap-anywhere">{toast.text}</span>
           {toast.action && (
             <button type="button" className="button shrink-0" onClick={toast.action.run}>
+              <Icon name={toast.action.icon} />
               {toast.action.label}
             </button>
           )}
           <button type="button" className="button shrink-0" onClick={onClose}>
+            <Icon name="close" />
             {t("close")}
           </button>
         </div>

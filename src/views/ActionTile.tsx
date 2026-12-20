@@ -50,7 +50,7 @@ export default function ActionTile({
         type="button"
         aria-pressed={selected}
         disabled={missing}
-        className="flex size-full cursor-pointer flex-col gap-1.5 rounded-md py-2 pr-11 pl-3.5 text-left text-sm -outline-offset-2 disabled:cursor-default disabled:opacity-50"
+        className="flex size-full cursor-pointer flex-col gap-1.5 rounded-md px-3.5 py-2 text-left text-sm -outline-offset-2 disabled:cursor-default disabled:opacity-50"
         onClick={onOpen}
       >
         <span className="flex w-full justify-between gap-2 tabular-nums">
@@ -63,7 +63,7 @@ export default function ActionTile({
               : formatDuration(window.end_sec - window.start_sec)}
           </span>
         </span>
-        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-300">
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5 pr-8 text-slate-300">
           {shown.map(({ text, title, color }) => (
             <span key={text} title={title} className="flex items-center gap-1.5 whitespace-nowrap">
               <span className={`size-2 rounded-full ${color}`} />

@@ -19,6 +19,7 @@ import {
 } from "../timeline";
 import type { ClipInfo, MatchMetadata } from "../types";
 import ActionTile from "./ActionTile";
+import Icon from "./Icon";
 import RevealButton from "./RevealButton";
 import Timeline from "./Timeline";
 import type { ToastMessage } from "./Toast";
@@ -113,7 +114,7 @@ export default function PlayerView({
       onToast({
         kind: "ok",
         text: t("player.exported", { path }),
-        action: { label: t("reveal"), run: () => revealClip(match.id, file).catch(showError) },
+        action: { label: t("reveal"), icon: "folder", run: () => revealClip(match.id, file).catch(showError) },
       });
       void loadClips();
     } catch (err) {
@@ -132,8 +133,14 @@ export default function PlayerView({
   return (
     <section>
       <div className="mb-4 flex items-center gap-4">
-        <button type="button" className="button" onClick={onBack}>
-          {t("player.back")}
+        <button
+          type="button"
+          title={t("player.back")}
+          aria-label={t("player.back")}
+          className="button px-2"
+          onClick={onBack}
+        >
+          <Icon name="back" />
         </button>
         <h2 className="text-xl font-semibold">
           {match.champion || t("match.unknownChampion")}{" "}
@@ -170,33 +177,31 @@ export default function PlayerView({
               onSeek={seek}
               onEdge={moveEdge}
             />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="mr-auto text-sm tabular-nums">
-                {formatDuration(currentTime)} / {formatDuration(duration)}
-              </span>
+            <div className="mt-3 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
-                className="button"
+                className="button min-w-36"
                 onClick={() => setRange(placeEdge(range, "start", currentTime, duration))}
               >
+                <Icon name="setStart" />
                 {t("player.setStart")}
               </button>
               <button
                 type="button"
-                className="button"
+                className="button min-w-36"
                 onClick={() => setRange(placeEdge(range, "end", currentTime, duration))}
               >
+                <Icon name="setEnd" />
                 {t("player.setEnd")}
               </button>
               <button
                 type="button"
                 disabled={exporting || !isValidRange(range, duration)}
-                className="button border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+                className="button min-w-36 border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
                 onClick={() => void exportSelection()}
               >
-                {exporting
-                  ? t("player.exporting")
-                  : t("player.export", { duration: formatDuration(range.end - range.start) })}
+                <Icon name="export" />
+                {t(exporting ? "player.exporting" : "player.export")}
               </button>
             </div>
           </div>

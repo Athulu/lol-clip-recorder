@@ -9,6 +9,7 @@ const pl = {
   "nav.settings": "Ustawienia",
   close: "Zamknij",
   cancel: "Anuluj",
+  undo: "Cofnij",
   delete: "Usuń",
   deleting: "Usuwanie…",
   loading: "Wczytywanie…",
@@ -38,7 +39,7 @@ const pl = {
 
   "history.title": "Historia meczów",
   "history.matches": "Mecze ({count})",
-  "history.clips": "★ Moje klipy ({count})",
+  "history.clips": "Moje klipy ({count})",
   "history.empty": "Brak nagranych meczów",
   "history.emptyHint":
     "Zostaw aplikację włączoną i zagraj w League of Legends. Nagranie ruszy samo, a mecz pojawi się tutaj po zakończeniu.",
@@ -53,7 +54,7 @@ const pl = {
 
   "clips.empty": "Nie masz jeszcze klipów",
   "clips.emptyHint":
-    "Otwórz mecz, zaznacz fragment na osi czasu i wybierz „Eksportuj klip” albo naciśnij klawisz powtórki w trakcie gry.",
+    "Otwórz mecz, zaznacz fragment na osi czasu i wybierz „Eksportuj” albo naciśnij klawisz powtórki w trakcie gry.",
   "clip.badge": "★ Klip",
   "clip.badgeHotkey": "★ F3",
   "clip.open": "Odtwórz klip: {name}",
@@ -64,9 +65,9 @@ const pl = {
   "player.back": "Wróć",
   "player.failed": "Nie można odtworzyć nagrania: {path}",
   "player.noVideo": "Ten mecz nie ma zapisanego filmu, bo nie wykryto w nim akcji.",
-  "player.setStart": "Ustaw start tutaj",
-  "player.setEnd": "Ustaw koniec tutaj",
-  "player.export": "Eksportuj klip ({duration})",
+  "player.setStart": "Ustaw start",
+  "player.setEnd": "Ustaw koniec",
+  "player.export": "Eksportuj",
   "player.exporting": "Eksportowanie…",
   "player.exported": "Zapisano klip: {path}",
   "player.exportFailed": "Nie udało się zapisać klipu: {error}",
@@ -86,11 +87,11 @@ const pl = {
 
   "settings.title": "Ustawienia",
   "settings.loadFailedHint":
-    "Możesz zacząć od ustawień domyślnych. Plik zostanie zastąpiony dopiero po zapisaniu.",
+    "Możesz zacząć od ustawień domyślnych. Zastąpią one uszkodzony plik.",
   "settings.useDefaults": "Użyj domyślnych",
-  "settings.save": "Zapisz ustawienia",
-  "settings.saving": "Zapisywanie…",
-  "settings.saved": "Zapisano. Zmiany w nagrywaniu zadziałają od następnego meczu.",
+  "settings.autosave": "Zmiany zapisują się od razu. Nagrywanie uwzględni je od następnego meczu.",
+  "settings.restore": "Przywróć domyślne",
+  "settings.restored": "Przywrócono ustawienia domyślne. Folder nagrań się nie zmienił.",
   "settings.app": "Aplikacja",
   "settings.video": "Obraz",
   "settings.resolution": "Rozdzielczość",
@@ -188,6 +189,7 @@ const en: Record<TextKey, string> = {
   "nav.settings": "Settings",
   close: "Close",
   cancel: "Cancel",
+  undo: "Undo",
   delete: "Delete",
   deleting: "Deleting…",
   loading: "Loading…",
@@ -217,7 +219,7 @@ const en: Record<TextKey, string> = {
 
   "history.title": "Match history",
   "history.matches": "Matches ({count})",
-  "history.clips": "★ My clips ({count})",
+  "history.clips": "My clips ({count})",
   "history.empty": "No recorded matches",
   "history.emptyHint":
     "Keep the app running and play League of Legends. Recording starts on its own, and the match appears here once it ends.",
@@ -232,7 +234,7 @@ const en: Record<TextKey, string> = {
 
   "clips.empty": "You have no clips yet",
   "clips.emptyHint":
-    "Open a match, select a fragment on the timeline and choose “Export clip”, or press the replay key during a game.",
+    "Open a match, select a fragment on the timeline and choose “Export”, or press the replay key during a game.",
   "clip.badge": "★ Clip",
   "clip.badgeHotkey": "★ F3",
   "clip.open": "Play clip: {name}",
@@ -243,9 +245,9 @@ const en: Record<TextKey, string> = {
   "player.back": "Back",
   "player.failed": "Cannot play the recording: {path}",
   "player.noVideo": "This match has no saved video because no actions were detected.",
-  "player.setStart": "Set start here",
-  "player.setEnd": "Set end here",
-  "player.export": "Export clip ({duration})",
+  "player.setStart": "Set start",
+  "player.setEnd": "Set end",
+  "player.export": "Export",
   "player.exporting": "Exporting…",
   "player.exported": "Clip saved: {path}",
   "player.exportFailed": "Could not save the clip: {error}",
@@ -265,11 +267,11 @@ const en: Record<TextKey, string> = {
 
   "settings.title": "Settings",
   "settings.loadFailedHint":
-    "You can start from the default settings. The file is replaced only after you save.",
+    "You can start from the default settings. They will replace the damaged file.",
   "settings.useDefaults": "Use defaults",
-  "settings.save": "Save settings",
-  "settings.saving": "Saving…",
-  "settings.saved": "Saved. Recording changes apply from the next match.",
+  "settings.autosave": "Changes are saved right away. Recording uses them from the next match.",
+  "settings.restore": "Restore defaults",
+  "settings.restored": "Default settings restored. The recordings folder did not change.",
   "settings.app": "Application",
   "settings.video": "Video",
   "settings.resolution": "Resolution",

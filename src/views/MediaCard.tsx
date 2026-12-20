@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { fileUrl } from "../backend";
 import { t } from "../i18n";
+import Icon from "./Icon";
 import RevealButton from "./RevealButton";
 
 interface MediaCardProps {
@@ -113,6 +114,7 @@ export default function MediaCard(props: MediaCardProps) {
               className="button"
               onClick={() => setConfirming(false)}
             >
+              <Icon name="close" />
               {t("cancel")}
             </button>
             <button
@@ -121,6 +123,7 @@ export default function MediaCard(props: MediaCardProps) {
               className="button border-death text-red-300"
               onClick={() => void confirmDelete()}
             >
+              <Icon name="trash" />
               {deleting ? t("deleting") : t("delete")}
             </button>
           </div>
@@ -137,10 +140,11 @@ export default function MediaCard(props: MediaCardProps) {
           <button
             type="button"
             onClick={() => setConfirming(true)}
+            title={t("delete")}
             aria-label={props.deleteLabel}
-            className="absolute top-2 right-2 cursor-pointer rounded bg-black/75 px-2 py-1 text-xs hover:bg-red-700"
+            className="absolute top-2 right-2 flex size-8 cursor-pointer items-center justify-center rounded bg-black/75 hover:bg-red-700"
           >
-            {t("delete")}
+            <Icon name="trash" />
           </button>
         </>
       )}

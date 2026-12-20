@@ -12,6 +12,7 @@ import { iconUrl, useChampionIndex } from "../championIcons";
 import { errorText, formatDate, formatDuration, formatWindowCount } from "../format";
 import { t } from "../i18n";
 import type { ClipInfo, MatchMetadata } from "../types";
+import Icon, { type IconName } from "./Icon";
 import MediaCard from "./MediaCard";
 import type { ToastMessage } from "./Toast";
 
@@ -60,14 +61,15 @@ export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }:
   const reveal = (action: Promise<void>) =>
     void action.catch((err) => onToast({ kind: "error", text: errorText(err) }));
 
-  const tabButton = (name: HistoryTab, label: string) => (
+  const tabButton = (name: HistoryTab, icon: IconName, label: string) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === name}
       onClick={() => onTab(name)}
-      className={`-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2 text-sm text-slate-400 hover:text-white aria-selected:text-white ${name === "clips" ? "aria-selected:border-kill" : "aria-selected:border-accent"}`}
+      className={`-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-slate-400 hover:text-white aria-selected:text-white ${name === "clips" ? "aria-selected:border-kill" : "aria-selected:border-accent"}`}
     >
+      <Icon name={icon} className={`size-4 ${name === "clips" ? "text-kill" : ""}`} />
       {label}
     </button>
   );
@@ -137,8 +139,8 @@ export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }:
     <section>
       <h2 className="sr-only">{t("history.title")}</h2>
       <div role="tablist" className="mb-4 flex gap-2 border-b border-edge">
-        {tabButton("matches", t("history.matches", { count: matches?.length ?? "…" }))}
-        {tabButton("clips", t("history.clips", { count: clips?.length ?? "…" }))}
+        {tabButton("matches", "match", t("history.matches", { count: matches?.length ?? "…" }))}
+        {tabButton("clips", "star", t("history.clips", { count: clips?.length ?? "…" }))}
       </div>
       {error && (
         <div
@@ -147,6 +149,7 @@ export default function HistoryView({ tab, onTab, onOpen, onOpenClip, onToast }:
         >
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" className="button shrink-0" onClick={() => void load()}>
+            <Icon name="refresh" />
             {t("refresh")}
           </button>
         </div>

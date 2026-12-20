@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { getConfig, listAudioDevices, saveConfig } from "../backend";
 import { errorText } from "../format";
 import { locale, t } from "../i18n";
@@ -13,14 +13,16 @@ import {
   QUALITIES,
   type SecondsField,
   hourSize,
-  isValidConfig,
   isValidReplaySeconds,
   isValidSeconds,
   keepsGroup,
   toggleGroup,
+  validChange,
   withCurrent,
 } from "../settings";
 import type { AppConfig, Language, Quality, RecordingMode } from "../types";
+import Icon from "./Icon";
+import type { ToastMessage } from "./Toast";
 
 const RESOLUTIONS = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
 const FRAME_RATES = [30, 60, 120];
@@ -34,25 +36,27 @@ const ENCODERS: Record<string, string> = {
 };
 const DEFAULT_MIC = "default";
 
-type Status = { kind: "ok" | "error"; text: string };
-
 const LANGUAGES: Record<Language, string> = { pl: "Polski", en: "English" };
 
 interface SettingsViewProps {
   onLanguage: (language: Language) => void;
+  onToast: (toast: ToastMessage | null) => void;
 }
 
-export default function SettingsView({ onLanguage }: SettingsViewProps) {
+/** Każda zmiana jest zapisywana od razu. */
+export default function SettingsView({ onLanguage, onToast }: SettingsViewProps) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[] | null>(null);
   const [devicesError, setDevicesError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<Status | null>(null);
+  const saved = useRef<AppConfig>(DEFAULT_CONFIG);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(async () => {
     try {
-      setConfig(await getConfig());
+      const loaded = await getConfig();
+      saved.current = loaded;
+      setConfig(loaded);
       setLoadError(null);
     } catch (err) {
       setLoadError(errorText(err));
@@ -63,6 +67,33 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
     void load();
     listAudioDevices().then(setDevices, (err) => setDevicesError(errorText(err)));
   }, [load]);
+
+  // Cofnięcie po wyjściu z tego widoku nie odświeżyłoby formularza.
+  useEffect(() => () => onToast(null), [onToast]);
+
+  /** Zapisy idą po kolei i zmieniają tylko swoje pola, więc szybkie zmiany się nie nadpisują. */
+  const save = (change: Partial<AppConfig>): Promise<boolean> => {
+    const run = async () => {
+      const next = { ...saved.current, ...change };
+      try {
+        await saveConfig(next);
+        saved.current = next;
+        return true;
+      } catch (err) {
+        onToast({ kind: "error", text: errorText(err) });
+        return false;
+      }
+    };
+    const result = queue.current.then(run);
+    queue.current = result;
+    return result;
+  };
+
+  const startWithDefaults = async () => {
+    if (!(await save(DEFAULT_CONFIG))) return;
+    onLanguage(DEFAULT_CONFIG.language);
+    await load();
+  };
 
   if (!config) {
     return (
@@ -76,9 +107,15 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" className="button" onClick={() => void load()}>
+                <Icon name="refresh" />
                 {t("retry")}
               </button>
-              <button type="button" className="button" onClick={() => setConfig(DEFAULT_CONFIG)}>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void startWithDefaults()}
+              >
+                <Icon name="undo" />
                 {t("settings.useDefaults")}
               </button>
             </div>
@@ -91,24 +128,36 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
   }
 
   const update = (change: Partial<AppConfig>) => {
-    setConfig({ ...config, ...change });
-    setStatus(null);
+    setConfig((current) => current && { ...current, ...change });
+    if (change.language) onLanguage(change.language);
+    const valid = validChange(change);
+    if (Object.keys(valid).length > 0) void save(valid);
   };
 
-  const save = async () => {
-    setSaving(true);
-    setStatus(null);
-    try {
-      await saveConfig(config);
-      onLanguage(config.language);
-      // Backend uzupełnia pusty folder, więc formularz pokazuje to, co trafiło do pliku.
-      await load();
-      setStatus({ kind: "ok", text: t("settings.saved") });
-    } catch (err) {
-      setStatus({ kind: "error", text: errorText(err) });
-    } finally {
-      setSaving(false);
-    }
+  /** Folder zostaje, bo jego zmiana schowałaby dotychczasową historię. */
+  const restoreDefaults = () => {
+    const previous = saved.current;
+    update({ ...DEFAULT_CONFIG, output_dir: previous.output_dir });
+    onToast({
+      kind: "ok",
+      text: t("settings.restored"),
+      action: {
+        label: t("undo"),
+        icon: "undo",
+        run: () => {
+          update(previous);
+          onToast(null);
+        },
+      },
+    });
+  };
+
+  /** Puste pole backend zamienia na folder domyślny, dlatego ścieżka jest czytana z powrotem. */
+  const saveFolder = async (folder: string) => {
+    if (!(await save({ output_dir: folder }))) return;
+    const { output_dir } = await getConfig();
+    saved.current = { ...saved.current, output_dir };
+    setConfig((current) => current && { ...current, output_dir });
   };
 
   const secondsField = (field: SecondsField, label: string, hint: string) => (
@@ -134,14 +183,17 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
 
   return (
     <section className="mx-auto max-w-3xl">
-      <h2 className="mb-4 text-xl font-semibold">{t("settings.title")}</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <fieldset disabled={saving} className="space-y-4">
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold">{t("settings.title")}</h2>
+          <p className="mt-1 text-sm text-slate-400">{t("settings.autosave")}</p>
+        </div>
+        <button type="button" className="button shrink-0" onClick={restoreDefaults}>
+          <Icon name="undo" />
+          {t("settings.restore")}
+        </button>
+      </div>
+      <div className="space-y-4">
           <Panel title={t("settings.app")}>
             <Select
               label="Język / Language"
@@ -295,36 +347,45 @@ export default function SettingsView({ onLanguage }: SettingsViewProps) {
               hint={t("settings.folderHint")}
             >
               {(id) => (
-                <input
+                <FolderInput
+                  key={config.output_dir}
                   id={id}
-                  type="text"
-                  spellCheck={false}
-                  className="input"
                   value={config.output_dir}
-                  onChange={(event) => update({ output_dir: event.target.value })}
+                  onSave={(folder) => void saveFolder(folder)}
                 />
               )}
             </Field>
           </Panel>
 
-          <div className="flex items-center gap-4">
-            <button
-              type="submit"
-              disabled={!isValidConfig(config)}
-              className="button shrink-0 border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-            >
-              {saving ? t("settings.saving") : t("settings.save")}
-            </button>
-            <p
-              role="status"
-              className={`min-w-0 text-sm break-words ${status?.kind === "error" ? "text-red-300" : "text-slate-300"}`}
-            >
-              {status?.text}
-            </p>
-          </div>
-        </fieldset>
-      </form>
+      </div>
     </section>
+  );
+}
+
+interface FolderInputProps {
+  id: string;
+  value: string;
+  onSave: (folder: string) => void;
+}
+
+/** Zapisuje po wyjściu z pola lub klawiszu Enter, aby nie tworzyć folderów z każdej litery. */
+function FolderInput({ id, value, onSave }: FolderInputProps) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <input
+      id={id}
+      type="text"
+      spellCheck={false}
+      className="input"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft !== value) onSave(draft);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
   );
 }
 
