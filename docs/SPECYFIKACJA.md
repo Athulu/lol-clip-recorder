@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.2.1 |
-| Ostatnia zmiana | 2026-12-20 |
+| Opisuje wersję | 1.2.1 i zmiany jeszcze niewydane |
+| Ostatnia zmiana | 2026-12-22 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
 
@@ -108,20 +108,20 @@ Aplikacja dla Windows sama nagrywa mecze League of Legends, znajduje w nich akcj
 - **ZAP-2.** **Tylko akcje** (domyślnie): z nagrania wycinane są powtórki, a pełne nagranie jest usuwane.
 - **ZAP-3.** **Cały mecz:** zostaje pełne nagranie. Jako osobne pliki zapisują się tylko powtórki ze skrótu. Powtórkę akcji można zapisać później przyciskiem (WID-6).
 - **ZAP-4.** W trybie „Tylko akcje” powtórki powstają tylko z akcji zaznaczonych w „Zachowuj akcje” i z każdej kradzieży smoka, Eldera lub Barona. Odznaczone akcje nie tworzą powtórek ani ich nie wydłużają.
-- **ZAP-5.** Okna akcji nie nakładają się na siebie (AKC-4). Powtórki ze skrótu zawsze są osobno.
+- **ZAP-5.** Okna akcji nie nakładają się na siebie (AKC-4). Powtórki ze skrótu zawsze są osobno od nich, a między sobą łączą się według SKR-4.
 - **ZAP-6.** Pełne nagranie znika dopiero wtedy, gdy każda zachowywana akcja mieści się w którejś powtórce, a wszystkie powtórki istnieją i mają właściwą długość (z dokładnością do 1,5 s). Gdy coś się nie uda, zostaje w całości, a aplikacja pokazuje komunikat.
 - **ZAP-7.** Mecz bez zachowanych akcji i bez użycia skrótu zostaje na liście bez filmu, z napisem „Brak akcji”.
 - **ZAP-8.** Wycinanie nie koduje filmu ponownie, więc nie pogarsza jakości.
 
 ## 7. Skrót powtórki
 
-- **SKR-1.** Domyślny skrót `Ctrl + F3` zapisuje ostatnie 15 s, także gdy nic się nie wydarzyło. Działa w obu trybach.
-- **SKR-2.** Skrót działa tylko w trakcie nagrywania, również gdy aplikacja jest w tle. Poza meczem niczego nie przechwytuje.
-- **SKR-3.** Plik powstaje dopiero po meczu. W trakcie gry aplikacja nie pokazuje potwierdzenia.
-- **SKR-4.** Każde naciśnięcie to osobna powtórka, a przytrzymanie liczy się raz. Naciśnięcie w pierwszej sekundzie nagrania jest pomijane, a trochę później zapisuje wszystko od początku.
+- **SKR-1.** Domyślny skrót `Ctrl + F3` zapisuje ostatnie 15 s, do chwili naciśnięcia, także gdy nic się nie wydarzyło. Działa w obu trybach.
+- **SKR-2.** Skrót działa tylko w trakcie nagrywania, również gdy aplikacja jest w tle, a gra przejmuje klawiaturę na wyłączność. Aplikacja sprawdza wtedy tylko stan klawiszy skrótu. Poza meczem niczego nie przechwytuje.
+- **SKR-3.** Po naciśnięciu w prawym górnym rogu głównego ekranu pojawia się na 2 s kafelek „Zapisano ostatnie 15 s”, z rzeczywistą długością powtórki. Nie zabiera grze fokusu ani kliknięć i nie widać go na nagraniu. Sam plik powstaje po meczu.
+- **SKR-4.** Naciśnięcie, od którego do poprzedniego minęło najwyżej tyle, ile wynosi długość powtórki, wydłuża poprzednią powtórkę: przy 15 s drugie naciśnięcie po 5 s daje jedno nagranie 20 s, a po 16 s osobne. Przytrzymanie liczy się raz. Naciśnięcie w pierwszej sekundzie nagrania jest pomijane i nie pokazuje kafelka, a trochę później zapisuje wszystko od początku.
 - **SKR-5.** Długość można ustawić od 5 do 120 s.
 - **SKR-6.** Skrótem może być jeden klawisz albo kombinacja z Ctrl, Alt i Shift. Nie można użyć F12, Enter, Tab, Esc ani klawisza Windows.
-- **SKR-7.** Gdy skrót zajmuje inny program, pojawia się komunikat, a nagrywanie trwa bez skrótu.
+- **SKR-7.** Skrót zajęty przez inny program też działa, ale reagują na niego oba programy. Gdy śledzenie skrótu nie ruszy, pojawia się komunikat, a nagrywanie trwa bez niego.
 
 ## 8. Pliki na dysku
 
@@ -242,12 +242,14 @@ To nie są nowe błędy. Każde można zmienić, jeśli będzie przeszkadzać.
 - **OGR-7.** Pliki HEVC mogą nie działać w części przeglądarek i serwisów.
 - **OGR-8.** Instalator nie jest podpisany, więc Windows może pokazać ostrzeżenie SmartScreen.
 - **OGR-9.** Aplikacja nie blokuje drugiego uruchomienia. Dwie włączone kopie mogą nagrywać ten sam mecz jednocześnie. Wynika to z kodu, nie było sprawdzane.
+- **OGR-12.** Kafelka potwierdzenia może nie być widać, gdy gra działa w trybie „Pełny ekran”. Jest przeznaczony dla trybu „Bez ramek”. Zapis powtórki działa tak samo.
 - **OGR-10.** Nagrania z wersji 1.1.1 i starszych mogą mieć dźwięk spóźniony o 0,1–0,4 s. Aplikacja nie poprawia starych plików.
 
 ### Czego jeszcze nie sprawdzono w praktyce
 
 Pełna lista prób ręcznych jest w [TEST.md](TEST.md). Najważniejsze:
 
+- skrót powtórki i kafelek w prawdziwym meczu (SKR-1, SKR-3); sprawdzono je na oknie, które przejmuje klawiaturę tak jak gra,
 - łączenie bliskich akcji w prawdziwym meczu (AKC-4); sprawdzono je testami i policzono na akcjach z 14 meczów,
 - uruchomienie instalatora z przycisku „Zaktualizuj” (APL-5); pierwsza okazja to aktualizacja z 1.2.0 do 1.2.1,
 - zgodność mikrofonu z obrazem (DZW-7) i zgodność dźwięku na innych komputerach,
@@ -265,6 +267,7 @@ Tauri 2: backend w Rust (`src-tauri/src`), interfejs w React i TypeScript (`src`
 | `encoders.rs` | próby i wybór enkodera | NAG |
 | `system_audio.rs` | dźwięk systemowy | DZW |
 | `hotkey.rs`, `src/hotkey.ts` | skrót powtórki | SKR |
+| `overlay.rs` | kafelek potwierdzenia nad grą | SKR |
 | `library.rs`, `migration.rs` | pliki, lista meczów i klipów, stary układ | PLI, OKN |
 | `config.rs`, `models.rs`, `src/settings.ts` | ustawienia i modele danych | UST |
 | `update.rs` | aktualizacja | APL |
@@ -281,6 +284,7 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
+| niewydane | 2026-12-22 | Skrót powtórki działa w trakcie gry, bliskie naciśnięcia dają jedno nagranie, a kafelek potwierdza zapis | SKR-1 do SKR-4, SKR-7, ZAP-5, OGR-12 |
 | 1.2.1 | 2026-12-20 | Bliskie akcje tworzą jeden klip. Pełne nagranie nie znika, gdy jakaś akcja nie trafiła do powtórek | AKC-4, ZAP-4, ZAP-5, ZAP-6 |
 | 1.2.1 | 2026-12-20 | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |
 | 1.2.0 | 2026-12-20 | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |

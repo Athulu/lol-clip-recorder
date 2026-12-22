@@ -8,6 +8,7 @@ mod job;
 pub mod library;
 pub mod migration;
 pub mod models;
+mod overlay;
 pub mod riot_api;
 pub mod session;
 mod system_audio;
@@ -26,7 +27,7 @@ use encoders::{Encoders, RecordingGuard};
 use error::ErrorInfo;
 use ffmpeg::{Capture, FfmpegError, Recorder};
 use hotkey::ReplayHotkey;
-use models::AppConfig;
+use models::{AppConfig, Language};
 use session::{Recording, SessionEvent};
 use update::Updater;
 
@@ -47,12 +48,21 @@ struct MatchRecorder {
 }
 
 impl MatchRecorder {
-    /// Zajęty klawisz nie przerywa nagrania, tylko zgłasza błąd.
+    /// Brak skrótu nie przerywa nagrania, tylko zgłasza błąd.
     fn start(app: &AppHandle, config: &AppConfig, path: &Path) -> Result<Self, FfmpegError> {
         let encoders = app.state::<Encoders>().inner().clone();
         let guard = encoders.recording();
         let recorder = Recorder::start_with(config, &encoders.methods(config), path)?;
-        let hotkey = ReplayHotkey::register(&config.replay_hotkey);
+        let (started, seconds, language) = (Instant::now(), config.replay_seconds, config.language);
+        let hotkey = ReplayHotkey::register(&config.replay_hotkey)
+            .or_else(|| ReplayHotkey::watch(&config.replay_hotkey))
+            .map(|hotkey| {
+                hotkey.on_press(move |presses| {
+                    if let Some(length) = session::replay_length(presses, started, seconds) {
+                        overlay::show(replay_text(language, length));
+                    }
+                })
+            });
         if hotkey.is_none() {
             let error = ErrorInfo::new("hotkey_taken").with("key", &config.replay_hotkey);
             report_error(app, error);
@@ -81,6 +91,13 @@ impl Recording for MatchRecorder {
             self.encoders.disable(&method);
         }
         self.recorder.stop()
+    }
+}
+
+fn replay_text(language: Language, seconds: f64) -> String {
+    match language {
+        Language::Polish => format!("Zapisano ostatnie {seconds:.0} s"),
+        Language::English => format!("Saved the last {seconds:.0} s"),
     }
 }
 

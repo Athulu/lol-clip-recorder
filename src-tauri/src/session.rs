@@ -272,26 +272,45 @@ fn action_windows(config: &AppConfig, events: &[GameEvent], duration_sec: f64) -
     windows
 }
 
-/// Okna kończące się w chwilach naciśnięcia klawisza. Naciśnięcie w pierwszej sekundzie
-/// nagrania nie ma czego zapisać.
+/// Początki i końce powtórek z klawisza, w sekundach nagrania. Naciśnięcie, którego powtórka
+/// styka się z poprzednim naciśnięciem, wydłuża tamtą powtórkę zamiast tworzyć nową.
+/// Naciśnięcie w pierwszej sekundzie nagrania nie ma czego zapisać.
+fn manual_spans(marks: impl Iterator<Item = f64>, seconds: u64) -> Vec<(f64, f64)> {
+    let mut spans: Vec<(f64, f64)> = Vec::new();
+    for end in marks.filter(|mark| *mark >= 1.0) {
+        let start = (end - seconds as f64).max(0.0);
+        match spans.last_mut() {
+            Some((_, last_end)) if start <= *last_end => *last_end = last_end.max(end),
+            _ => spans.push((start, end)),
+        }
+    }
+    spans
+}
+
+/// Długość powtórki, którą kończy ostatnie z naciśnięć. `None`, gdy to naciśnięcie jest
+/// pomijane.
+pub(crate) fn replay_length(presses: &[Instant], started: Instant, seconds: u64) -> Option<f64> {
+    let time = |press: &Instant| press.saturating_duration_since(started).as_secs_f64();
+    let last = time(presses.last()?);
+    let (start, end) = manual_spans(presses.iter().map(time), seconds).pop()?;
+    (last >= 1.0).then_some(end - start)
+}
+
+/// Okna kończące się w chwilach naciśnięcia klawisza.
 fn manual_windows(
     marks: impl Iterator<Item = f64>,
     events: &[GameEvent],
     seconds: u64,
     duration_sec: f64,
 ) -> Vec<ClipWindow> {
-    marks
-        .map(|mark| mark.min(duration_sec))
-        .filter(|mark| *mark >= 1.0)
-        .map(|end_sec| {
-            let start_sec = (end_sec - seconds as f64).max(0.0);
-            ClipWindow {
-                start_sec,
-                end_sec,
-                events: events_between(events, start_sec, end_sec),
-                kind: WindowKind::Manual,
-                ..ClipWindow::default()
-            }
+    manual_spans(marks.map(|mark| mark.min(duration_sec)), seconds)
+        .into_iter()
+        .map(|(start_sec, end_sec)| ClipWindow {
+            start_sec,
+            end_sec,
+            events: events_between(events, start_sec, end_sec),
+            kind: WindowKind::Manual,
+            ..ClipWindow::default()
         })
         .collect()
 }
@@ -851,6 +870,35 @@ mod tests {
             .collect();
         assert_eq!(spans, [(0.0, 8.0, 1), (25.0, 40.0, 1), (85.0, 100.0, 0)]);
         assert!(windows.iter().all(|w| w.kind == WindowKind::Manual));
+    }
+
+    #[test]
+    fn close_key_presses_extend_one_replay() {
+        let spans = |marks: &[f64]| manual_spans(marks.iter().copied(), 15);
+        assert_eq!(spans(&[100.0, 105.0]), [(85.0, 105.0)]);
+        // Liczy się czas od ostatniego naciśnięcia, a nie od pierwszego.
+        assert_eq!(spans(&[100.0, 110.0, 124.0]), [(85.0, 124.0)]);
+        assert_eq!(spans(&[100.0, 115.0]), [(85.0, 115.0)]);
+        assert_eq!(spans(&[100.0, 116.0]), [(85.0, 100.0), (101.0, 116.0)]);
+        assert_eq!(spans(&[4.0, 9.0]), [(0.0, 9.0)]);
+    }
+
+    #[test]
+    fn replay_length_describes_the_last_press() {
+        let start = Instant::now();
+        let length = |times: &[f64]| {
+            let presses: Vec<_> = times
+                .iter()
+                .map(|time| start + Duration::from_secs_f64(*time))
+                .collect();
+            replay_length(&presses, start, 15).map(f64::round)
+        };
+        assert_eq!(length(&[]), None);
+        assert_eq!(length(&[0.5]), None);
+        assert_eq!(length(&[8.0]), Some(8.0));
+        assert_eq!(length(&[60.0]), Some(15.0));
+        assert_eq!(length(&[60.0, 65.0]), Some(20.0));
+        assert_eq!(length(&[60.0, 76.0]), Some(15.0));
     }
 
     #[test]

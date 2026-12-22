@@ -53,9 +53,9 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Przeniesienie starych nagrań**
   - **Ryzyko:** sprawdzono na kopiach dwóch prawdziwych meczów z klipami. Wszystkie nagrania przenoszą się dopiero przy pierwszym starcie nowej wersji.
   - **Jak sprawdzić:** po pierwszym uruchomieniu zajrzyj do folderu nagrań. Liczba meczów i klipów w historii powinna być taka jak wcześniej. Lista przeniesionych plików jest w `migracja.txt`.
-- [ ] **Skrót powtórki w grze**
-  - **Ryzyko:** naciśnięcie sprawdzono tylko komunikatem wysłanym do aplikacji, bez gry i bez prawdziwej klawiatury. Na pełnym ekranie gra albo Vanguard mogą go nie przepuścić. W trakcie nagrywania skrót może nie docierać do gry.
-  - **Jak sprawdzić:** naciśnij Ctrl + F3 dwa razy w trakcie meczu, w trybie bez ramek i na pełnym ekranie. Po meczu na liście akcji powinny być dwie powtórki po 15 sekund, kończące się w chwili naciśnięcia.
+- [ ] **Skrót powtórki i kafelek w grze**
+  - **Ryzyko:** do wersji 1.2.1 skrót nie działał w grze. Poprawkę sprawdzono na oknie, które przejmuje klawiaturę tak jak gra, ale nie w prawdziwym meczu.
+  - **Jak sprawdzić:** w trakcie meczu w trybie „Bez ramek” naciśnij Ctrl + F3, po 5 sekundach drugi raz, a po co najmniej 16 kolejnych trzeci. Za każdym razem w prawym górnym rogu powinien na 2 sekundy pojawić się kafelek (15 s, 20 s, 15 s), a gra powinna dalej reagować na mysz i klawiaturę. Po meczu powinny być dwie powtórki ze skrótu: 20 i 15 sekund, bez kafelka na filmie.
 - [ ] **Tryb „Tylko akcje” po prawdziwym meczu**
   - **Ryzyko:** cały cykl sprawdzono na 48-sekundowym udawanym meczu.
   - **Jak sprawdzić:** włącz tryb, zagraj mecz i obejrzyj kilka powtórek. W folderze meczu nie powinno być `mecz.mkv`, a każda powtórka powinna pokazywać całą akcję.
