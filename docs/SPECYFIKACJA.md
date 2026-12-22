@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.2.1 i zmiany jeszcze niewydane |
+| Opisuje wersję | 1.3.0 |
 | Ostatnia zmiana | 2026-12-22 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
@@ -284,7 +284,7 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
-| niewydane | 2026-12-22 | Skrót powtórki działa w trakcie gry, bliskie naciśnięcia dają jedno nagranie, a kafelek potwierdza zapis | SKR-1 do SKR-4, SKR-7, ZAP-5, OGR-12 |
+| 1.3.0 | 2026-12-22 | Skrót powtórki działa w trakcie gry, bliskie naciśnięcia dają jedno nagranie, a kafelek potwierdza zapis | SKR-1 do SKR-4, SKR-7, ZAP-5, OGR-12 |
 | 1.2.1 | 2026-12-20 | Bliskie akcje tworzą jeden klip. Pełne nagranie nie znika, gdy jakaś akcja nie trafiła do powtórek | AKC-4, ZAP-4, ZAP-5, ZAP-6 |
 | 1.2.1 | 2026-12-20 | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |
 | 1.2.0 | 2026-12-20 | Powtórki trafiają w akcje także po długim ładowaniu i pauzie | MECZ-2, AKC-7, OGR-3 (usunięte), OGR-11 |
