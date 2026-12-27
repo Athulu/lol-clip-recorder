@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   audio_mic: true,
   mic_device: "default",
   output_dir: "",
+  clips_dir: "",
   seconds_before: 15,
   seconds_after: 10,
   merge_window: 10,
@@ -50,6 +51,12 @@ export const DEFAULT_CONFIG: AppConfig = {
   replay_seconds: 15,
   quality: "balanced",
 };
+
+/** Ten sam folder co w `AppConfig::starred_dir` w src-tauri/src/models.rs. */
+export function defaultClipsDir(outputDir: string): string {
+  const folder = outputDir.replace(/[\\/]+$/, "");
+  return /^[a-z]:$/i.test(folder) ? `${folder}\\Moje klipy` : `${folder} - moje klipy`;
+}
 
 /** Akcje wybierane razem w ustawieniu „Zachowuj akcje”. */
 export const KEEP_GROUPS = {

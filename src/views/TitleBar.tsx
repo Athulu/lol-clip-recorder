@@ -44,7 +44,7 @@ export default function TitleBar() {
         () => appWindow.toggleMaximize(),
         "hover:bg-edge",
       )}
-      {windowButton(t("close"), "M1 1l9 9M10 1l-9 9", () => appWindow.close(), "hover:bg-red-600")}
+      {windowButton(t("window.hide"), "M1 1l9 9M10 1l-9 9", () => appWindow.close(), "hover:bg-red-600")}
     </header>
   );
 }

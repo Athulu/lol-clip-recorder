@@ -8,7 +8,7 @@ A lightweight Windows app that records your League of Legends matches, finds the
 
 ## Features
 
-- **Automatic recording.** Leave the app open and play. Recording starts and stops with the match.
+- **Automatic recording.** Leave the app running and play. Recording starts and stops with the match. Closing the window hides the app to the system tray, so it keeps recording.
 - **Action detection.** Kills, assists, deaths, turrets, dragons, Elder, Baron, and stolen objectives. Events close together are merged into one action window.
 - **Actions only or full match.** Keep just the replays of the action to save disk space, or the whole recording. You choose which kinds of action are worth keeping.
 - **Instant replay shortcut.** Press `Ctrl + F3` during a match to save the last 15 seconds. Both the shortcut and the length can be changed.
@@ -30,7 +30,7 @@ A lightweight Windows app that records your League of Legends matches, finds the
 2. The installer is not code-signed, so Windows SmartScreen may show a warning. Choose **More info → Run anyway** if you trust the source.
 3. Keep the app running and start a match. The encoder is picked automatically.
 
-Recordings are saved to `Videos\LoLClips` by default, in one folder per day and match. Everything stays on your computer.
+Recordings are saved to `Videos\LoLClips` by default, in one folder per day and match. Clips you cut or save with the shortcut go to a separate folder, `Videos\LoLClips - moje klipy`, so you can delete recordings in bulk without losing them. Everything stays on your computer.
 
 ## How it works
 

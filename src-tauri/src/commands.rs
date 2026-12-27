@@ -15,8 +15,9 @@ use crate::encoders::{EncoderInfo, Encoders};
 use crate::error::ErrorInfo;
 use crate::ffmpeg;
 use crate::hotkey;
-use crate::library;
+use crate::library::{self, Library};
 use crate::models::{AppConfig, ClipInfo, MatchMetadata, CONFIG_VERSION};
+use crate::tray;
 use crate::update::{self, UpdateInfo, Updater};
 
 /// Zdarzenie dla frontendu z procentem pobranej aktualizacji.
@@ -52,6 +53,7 @@ impl ConfigStore {
         if config.output_dir.trim().is_empty() {
             config.output_dir = library::path_text(&self.default_output_dir);
         }
+        config.clips_dir = config.clips_dir.trim().to_string();
         let output_dir = Path::new(&config.output_dir);
         if !output_dir.is_absolute() {
             return Err(ErrorInfo::new("folder_not_absolute").with("path", config.output_dir));
@@ -65,16 +67,77 @@ impl ConfigStore {
                 ErrorInfo::new("invalid_replay_seconds").with("value", config.replay_seconds)
             );
         }
+        let clips_dir = Path::new(&config.clips_dir);
+        if !config.clips_dir.is_empty() {
+            if !clips_dir.is_absolute() {
+                return Err(ErrorInfo::new("folder_not_absolute").with("path", config.clips_dir));
+            }
+            if are_nested(output_dir, clips_dir) {
+                return Err(ErrorInfo::new("folders_nested").with("path", config.clips_dir));
+            }
+        }
         std::fs::create_dir_all(output_dir).map_err(|e| folder_error(&config.output_dir, e))?;
+        if !config.clips_dir.is_empty() {
+            std::fs::create_dir_all(clips_dir).map_err(|e| folder_error(&config.clips_dir, e))?;
+        }
 
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         config::save(&self.path, &config).map_err(ErrorInfo::from)?;
         Ok(config)
     }
 
-    fn output_dir(&self) -> Result<PathBuf, ErrorInfo> {
-        Ok(PathBuf::from(self.load()?.output_dir))
+    fn folders(&self) -> Result<Folders, ErrorInfo> {
+        Ok(Folders::new(&self.load()?))
     }
+}
+
+/// Folder nagrań i folder na klipy z gwiazdką.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Folders {
+    recordings: PathBuf,
+    starred: PathBuf,
+}
+
+impl Folders {
+    pub fn new(config: &AppConfig) -> Self {
+        Self {
+            recordings: PathBuf::from(&config.output_dir),
+            starred: config.starred_dir(),
+        }
+    }
+
+    pub fn library(&self) -> Library<'_> {
+        Library::with_starred(&self.recordings, &self.starred)
+    }
+
+    /// Pozwala frontendowi odtwarzać pliki z obu folderów przez `convertFileSrc`.
+    pub fn allow(&self, app: &AppHandle) -> Result<(), ErrorInfo> {
+        for folder in [&self.recordings, &self.starred] {
+            app.asset_protocol_scope()
+                .allow_directory(folder, true)
+                .map_err(|e| folder_error(&library::path_text(folder), e))?;
+        }
+        Ok(())
+    }
+
+    fn reveal(&self, path: &Path) -> Result<(), ErrorInfo> {
+        let root = if path.starts_with(&self.starred) {
+            &self.starred
+        } else {
+            &self.recordings
+        };
+        reveal(root, path)
+    }
+}
+
+/// Czy jeden z folderów leży w drugim albo są tym samym folderem.
+fn are_nested(a: &Path, b: &Path) -> bool {
+    let normal = |path: &Path| {
+        let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        PathBuf::from(library::path_text(&full).to_lowercase())
+    };
+    let (a, b) = (normal(a), normal(b));
+    a.starts_with(&b) || b.starts_with(&a)
 }
 
 fn folder_error(path: &str, detail: impl std::fmt::Display) -> ErrorInfo {
@@ -93,13 +156,6 @@ pub fn take_startup_notices(notices: State<'_, StartupNotices>) -> Vec<ErrorInfo
     std::mem::take(&mut *notices.0.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Pozwala frontendowi odtwarzać pliki z folderu nagrań przez `convertFileSrc`.
-pub fn allow_recordings(app: &AppHandle, output_dir: &str) -> Result<(), ErrorInfo> {
-    app.asset_protocol_scope()
-        .allow_directory(output_dir, true)
-        .map_err(|e| folder_error(output_dir, e))
-}
-
 #[tauri::command(async)]
 pub fn get_config(store: State<'_, ConfigStore>) -> Result<AppConfig, ErrorInfo> {
     store.load()
@@ -111,8 +167,17 @@ pub fn save_config(
     store: State<'_, ConfigStore>,
     config: AppConfig,
 ) -> Result<(), ErrorInfo> {
+    let previous = store.folders().ok();
     let saved = store.save(config)?;
-    allow_recordings(&app, &saved.output_dir)
+    tray::set_language(&app, saved.language);
+    let folders = Folders::new(&saved);
+    if previous.as_ref() != Some(&folders) {
+        // Ustawienia są już zapisane, więc nieprzeniesiony klip nie może ich odrzucić.
+        for err in library::collect_starred(folders.library()) {
+            crate::report_error(&app, err.into());
+        }
+    }
+    folders.allow(&app)
 }
 
 #[tauri::command(async)]
@@ -169,12 +234,12 @@ pub async fn install_update(
 
 #[tauri::command(async)]
 pub fn list_matches(store: State<'_, ConfigStore>) -> Result<Vec<MatchMetadata>, ErrorInfo> {
-    library::list_matches(&store.output_dir()?).map_err(ErrorInfo::from)
+    library::list_matches(store.folders()?.library()).map_err(ErrorInfo::from)
 }
 
 #[tauri::command(async)]
 pub fn delete_match(store: State<'_, ConfigStore>, id: String) -> Result<(), ErrorInfo> {
-    library::delete_match(&store.output_dir()?, &id).map_err(ErrorInfo::from)
+    library::delete_match(store.folders()?.library(), &id).map_err(ErrorInfo::from)
 }
 
 /// Zwraca ścieżkę zapisanego klipu.
@@ -185,7 +250,7 @@ pub fn export_clip(
     start_sec: f64,
     end_sec: f64,
 ) -> Result<String, ErrorInfo> {
-    library::export_clip(&store.output_dir()?, &id, start_sec, end_sec)
+    library::export_clip(store.folders()?.library(), &id, start_sec, end_sec)
         .map(|path| library::path_text(&path))
         .map_err(ErrorInfo::from)
 }
@@ -197,12 +262,12 @@ pub fn save_replay(
     id: String,
     index: usize,
 ) -> Result<MatchMetadata, ErrorInfo> {
-    library::save_replay(&store.output_dir()?, &id, index).map_err(ErrorInfo::from)
+    library::save_replay(store.folders()?.library(), &id, index).map_err(ErrorInfo::from)
 }
 
 #[tauri::command(async)]
 pub fn list_clips(store: State<'_, ConfigStore>) -> Result<Vec<ClipInfo>, ErrorInfo> {
-    library::list_clips(&store.output_dir()?).map_err(ErrorInfo::from)
+    library::list_clips(store.folders()?.library()).map_err(ErrorInfo::from)
 }
 
 #[tauri::command(async)]
@@ -211,13 +276,13 @@ pub fn delete_clip(
     id: String,
     file: String,
 ) -> Result<(), ErrorInfo> {
-    library::delete_clip(&store.output_dir()?, &id, &file).map_err(ErrorInfo::from)
+    library::delete_clip(store.folders()?.library(), &id, &file).map_err(ErrorInfo::from)
 }
 
 #[tauri::command(async)]
 pub fn reveal_match(store: State<'_, ConfigStore>, id: String) -> Result<(), ErrorInfo> {
-    let root = store.output_dir()?;
-    reveal(&root, &library::match_file(&root, &id)?)
+    let folders = store.folders()?;
+    folders.reveal(&library::match_file(folders.library(), &id)?)
 }
 
 #[tauri::command(async)]
@@ -226,8 +291,8 @@ pub fn reveal_replay(
     id: String,
     index: usize,
 ) -> Result<(), ErrorInfo> {
-    let root = store.output_dir()?;
-    reveal(&root, &library::replay_file(&root, &id, index)?)
+    let folders = store.folders()?;
+    folders.reveal(&library::replay_file(folders.library(), &id, index)?)
 }
 
 #[tauri::command(async)]
@@ -236,8 +301,8 @@ pub fn reveal_clip(
     id: String,
     file: String,
 ) -> Result<(), ErrorInfo> {
-    let root = store.output_dir()?;
-    reveal(&root, &library::clip_file(&root, &id, &file)?)
+    let folders = store.folders()?;
+    folders.reveal(&library::clip_file(folders.library(), &id, &file)?)
 }
 
 /// Otwiera Eksplorator z zaznaczonym plikiem.
@@ -316,6 +381,33 @@ mod tests {
         let dir = tempdir().unwrap();
         let saved = store(&dir).save(AppConfig::default()).unwrap();
         assert_eq!(Path::new(&saved.output_dir), dir.path().join("LoLClips"));
+    }
+
+    #[test]
+    fn clips_folder_must_be_separate_from_recordings() {
+        let dir = tempdir().unwrap();
+        let store = store(&dir);
+        let mut config = store.load().unwrap();
+        let recordings = dir.path().join("LoLClips");
+        let upper = library::path_text(&recordings).to_uppercase();
+        for (clips_dir, code) in [
+            (upper, "folders_nested"),
+            (
+                library::path_text(&recordings.join(r"a\..\klipy")),
+                "folders_nested",
+            ),
+            (library::path_text(dir.path()), "folders_nested"),
+            ("klipy".to_string(), "folder_not_absolute"),
+        ] {
+            config.clips_dir = clips_dir;
+            assert_eq!(store.save(config.clone()).unwrap_err().code, code);
+        }
+
+        let separate = dir.path().join("LoLClips 2");
+        config.clips_dir = library::path_text(&separate);
+        store.save(config).unwrap();
+        assert!(separate.is_dir());
+        assert_eq!(store.folders().unwrap().starred, separate);
     }
 
     #[test]

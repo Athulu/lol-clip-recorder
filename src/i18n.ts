@@ -11,6 +11,7 @@ const pl = {
   "window.minimize": "Minimalizuj",
   "window.maximize": "Powiększ",
   "window.restore": "Przywróć rozmiar",
+  "window.hide": "Schowaj do zasobnika",
   close: "Zamknij",
   cancel: "Anuluj",
   undo: "Cofnij",
@@ -50,7 +51,7 @@ const pl = {
   "match.noThumbnail": "Brak miniaturki",
   "match.confirmTitle": "Potwierdzenie usunięcia meczu",
   "match.confirm":
-    "Usunąć na zawsze nagranie i powtórki z tego meczu, także te zapisane skrótem? Wycięte ręcznie klipy zostaną.",
+    "Usunąć na zawsze nagranie i powtórki akcji z tego meczu? Klipy z gwiazdką (★) zostaną.",
   "match.clipCount": "Moje klipy z tego meczu: {count}",
 
   "clips.empty": "Nie masz jeszcze klipów",
@@ -91,7 +92,7 @@ const pl = {
     "Możesz zacząć od ustawień domyślnych. Zastąpią one uszkodzony plik.",
   "settings.useDefaults": "Użyj domyślnych",
   "settings.restore": "Przywróć domyślne",
-  "settings.restored": "Przywrócono ustawienia domyślne. Folder nagrań się nie zmienił.",
+  "settings.restored": "Przywrócono ustawienia domyślne. Foldery się nie zmieniły.",
   "settings.app": "Aplikacja",
   "settings.version": "Wersja",
   "update.check": "Sprawdź aktualizacje",
@@ -141,12 +142,19 @@ const pl = {
   "settings.keep.objectives": "Smoki i Baron",
   "settings.keep.ultimates": "Ulty",
   "settings.folder": "Folder nagrań",
+  "settings.clipsFolder": "Folder klipów z gwiazdką",
+  "settings.clipsFolderHint":
+    "Tu trafiają „Moje klipy”: wycięte ręcznie i zapisane skrótem. Usunięcie nagrań ich nie rusza.",
 
   "error.config_read": "Nie można odczytać konfiguracji {path}: {detail}",
   "error.config_write": "Nie można zapisać konfiguracji {path}: {detail}",
   "error.config_damaged": "Plik konfiguracji {path} jest uszkodzony: {detail}",
   "error.serialize": "Nie można przygotować danych do zapisu: {detail}",
-  "error.folder_not_absolute": "Folder nagrań musi być pełną ścieżką: {path}",
+  "error.folder_not_absolute": "Folder musi być pełną ścieżką: {path}",
+  "error.folders_nested":
+    "Folder klipów z gwiazdką i folder nagrań nie mogą leżeć jeden w drugim: {path}",
+  "error.starred_not_moved":
+    "Klip z gwiazdką został w folderze meczu, więc nie usuwaj tego folderu. Aplikacja spróbuje go przenieść przy następnym starcie. {detail}",
   "error.file_access": "Błąd dostępu do {path}: {detail}",
   "error.ffmpeg_missing": "Nie znaleziono programu ffmpeg. Zainstaluj go i dodaj do PATH",
   "error.ffmpeg_io": "Błąd uruchamiania ffmpeg: {detail}",
@@ -193,6 +201,7 @@ const en: Record<TextKey, string> = {
   "window.minimize": "Minimize",
   "window.maximize": "Maximize",
   "window.restore": "Restore size",
+  "window.hide": "Hide to tray",
   close: "Close",
   cancel: "Cancel",
   undo: "Undo",
@@ -232,7 +241,7 @@ const en: Record<TextKey, string> = {
   "match.noThumbnail": "No thumbnail",
   "match.confirmTitle": "Confirm match deletion",
   "match.confirm":
-    "Permanently delete this match's recording and replays, including those saved with the shortcut? Clips you cut yourself will stay.",
+    "Permanently delete this match's recording and action replays? Starred clips (★) will stay.",
   "match.clipCount": "My clips from this match: {count}",
 
   "clips.empty": "You have no clips yet",
@@ -273,7 +282,7 @@ const en: Record<TextKey, string> = {
     "You can start from the default settings. They will replace the damaged file.",
   "settings.useDefaults": "Use defaults",
   "settings.restore": "Restore defaults",
-  "settings.restored": "Default settings restored. The recordings folder did not change.",
+  "settings.restored": "Default settings restored. The folders did not change.",
   "settings.app": "Application",
   "settings.version": "Version",
   "update.check": "Check for updates",
@@ -323,12 +332,19 @@ const en: Record<TextKey, string> = {
   "settings.keep.objectives": "Dragons and Baron",
   "settings.keep.ultimates": "Ultimates",
   "settings.folder": "Recordings folder",
+  "settings.clipsFolder": "Starred clips folder",
+  "settings.clipsFolderHint":
+    "“My clips” go here: the ones you cut and the ones saved with the shortcut. Deleting recordings does not touch them.",
 
   "error.config_read": "Cannot read the configuration {path}: {detail}",
   "error.config_write": "Cannot save the configuration {path}: {detail}",
   "error.config_damaged": "The configuration file {path} is damaged: {detail}",
   "error.serialize": "Cannot prepare the data for saving: {detail}",
-  "error.folder_not_absolute": "The recordings folder must be a full path: {path}",
+  "error.folder_not_absolute": "The folder must be a full path: {path}",
+  "error.folders_nested":
+    "The starred clips folder and the recordings folder cannot be inside each other: {path}",
+  "error.starred_not_moved":
+    "A starred clip stayed in its match folder, so do not delete that folder. The app will try to move it the next time it starts. {detail}",
   "error.file_access": "Cannot access {path}: {detail}",
   "error.ffmpeg_missing": "ffmpeg was not found. Install it and add it to PATH",
   "error.ffmpeg_io": "Could not run ffmpeg: {detail}",

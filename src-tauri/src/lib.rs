@@ -12,6 +12,7 @@ mod overlay;
 pub mod riot_api;
 pub mod session;
 mod system_audio;
+mod tray;
 pub mod update;
 
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::{mpsc, oneshot};
 
-use commands::{ConfigStore, StartupNotices};
+use commands::{ConfigStore, Folders, StartupNotices};
 use encoders::{Encoders, RecordingGuard};
 use error::ErrorInfo;
 use ffmpeg::{Capture, FfmpegError, Recorder};
@@ -148,7 +149,7 @@ impl Background {
     }
 }
 
-fn report_error(app: &AppHandle, error: ErrorInfo) {
+pub(crate) fn report_error(app: &AppHandle, error: ErrorInfo) {
     eprintln!("{error}");
     let _ = app.emit(RECORDING_ERROR, error);
 }
@@ -171,6 +172,11 @@ fn migration_notices(report: migration::Report) -> Vec<ErrorInfo> {
 
 pub fn run() -> tauri::Result<()> {
     let app = tauri::Builder::default()
+        // Pierwsza wtyczka, aby druga kopia zakończyła się, zanim zacznie cokolwiek robić.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::show_window(app);
+        }))
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::take_startup_notices,
             commands::get_config,
@@ -201,14 +207,22 @@ pub fn run() -> tauri::Result<()> {
             );
             // Uszkodzona konfiguracja nie blokuje startu: błąd pokaże `get_config`.
             let mut notices = Vec::new();
+            let mut language = Language::default();
             let allowed = store.load().and_then(|config| {
+                language = config.language;
                 // Przed wykrywaniem meczów, aby nie ruszyć pliku, który jest właśnie nagrywany.
                 let report = migration::migrate(Path::new(&config.output_dir));
                 notices = migration_notices(report);
-                commands::allow_recordings(handle, &config.output_dir)
+                let folders = Folders::new(&config);
+                let failed = library::collect_starred(folders.library());
+                notices.extend(failed.into_iter().map(ErrorInfo::from));
+                folders.allow(handle)
             });
             if let Err(error) = allowed {
                 eprintln!("{error}");
+            }
+            if let Err(err) = tray::create(handle, language) {
+                eprintln!("{err}");
             }
             app.manage(StartupNotices(Mutex::new(notices)));
             app.manage(store);

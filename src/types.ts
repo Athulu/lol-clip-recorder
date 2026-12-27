@@ -8,6 +8,8 @@ export interface AppConfig {
   audio_mic: boolean;
   mic_device: string;
   output_dir: string;
+  /** Pusty oznacza folder obok `output_dir`, patrz `defaultClipsDir`. */
+  clips_dir: string;
   seconds_before: number;
   seconds_after: number;
   merge_window: number;

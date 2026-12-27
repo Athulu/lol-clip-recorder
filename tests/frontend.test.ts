@@ -6,6 +6,7 @@ import { errorText, formatDate, formatDuration, formatWindowCount } from "../src
 import { hotkeyFrom, hotkeyLabel } from "../src/hotkey.ts";
 import { eventLabel, isTextKey, setLanguage, t } from "../src/i18n.ts";
 import {
+  defaultClipsDir,
   AUTO_ENCODER,
   DEFAULT_CONFIG,
   KEEP_GROUPS,
@@ -344,4 +345,10 @@ test("lista enkoderów zawiera tylko działające i obecnie wybrany", () => {
   assert.deepEqual(encoderOptions(["h264_amf"], AUTO_ENCODER), [AUTO_ENCODER, "h264_amf"]);
   assert.deepEqual(encoderOptions(["h264_amf"], "h264_qsv"), [AUTO_ENCODER, "h264_amf", "h264_qsv"]);
   assert.equal(encoderOptions([], AUTO_ENCODER).length, 7);
+});
+
+test("folder klipów z gwiazdką jest domyślnie obok folderu nagrań", () => {
+  assert.equal(defaultClipsDir("D:\\Filmy\\LoLClips"), "D:\\Filmy\\LoLClips - moje klipy");
+  assert.equal(defaultClipsDir("D:\\Filmy\\LoLClips\\"), "D:\\Filmy\\LoLClips - moje klipy");
+  assert.equal(defaultClipsDir("D:\\"), "D:\\Moje klipy");
 });

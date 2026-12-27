@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| Opisuje wersję | 1.3.0 |
-| Ostatnia zmiana | 2026-12-22 |
+| Opisuje wersję | 1.4.0 |
+| Ostatnia zmiana | 2026-12-27 |
 
 Ten dokument mówi, **jak aplikacja ma działać teraz**. Gdy działa inaczej, niż tu opisano, jest to błąd w aplikacji albo w tym dokumencie.
 
@@ -134,25 +134,29 @@ LoLClips\
       mecz.mkv                         pełne nagranie (tryb „Cały mecz”)
       powtorki\
         01 00m31s Smierc, Asysta.mp4   powtórka akcji
-        Powtorka 12m40s.mp4            powtórka ze skrótu
-      klipy\
-        00m31s-01m17s.mp4              klip wycięty ręcznie
       dane\
         mecz.json                      dane meczu
         miniatura.jpg
-        klipy\                         miniaturki klipów i powtórek ze skrótu
+LoLClips - moje klipy\                 klipy z gwiazdką (PLI-8)
+  2026-12-19\
+    15-13 Lissandra\
+      00m31s-01m17s.mp4                klip wycięty ręcznie
+      Powtorka 12m40s.mp4              powtórka ze skrótu
+      dane\                            dane meczu i miniaturki klipów
 ```
 
 - **PLI-2.** Data i godzina to czas lokalny rozpoczęcia nagrania. Drugi folder o tej samej nazwie dostaje dopisek ` (2)`.
 - **PLI-3.** Nazwy folderów i plików są takie same w obu językach aplikacji.
-- **PLI-4.** Folder meczu można przenieść w obrębie folderu dnia lub zmienić mu nazwę, a cały folder nagrań przenieść w inne miejsce i wskazać w ustawieniach. Mecze nie znikną z listy.
+- **PLI-4.** Folder meczu można przenieść w obrębie folderu dnia lub zmienić mu nazwę, a cały folder nagrań lub klipów przenieść w inne miejsce i wskazać w ustawieniach. Mecze i klipy nie znikną z listy.
 - **PLI-5.** Nic nie jest nadpisywane. Kolejny klip z tego samego fragmentu dostaje dopisek `_2`.
 - **PLI-6.** Nagrania ze starego układu (`match_<id>.*`) są przenoszone przy starcie. Lista przeniesionych plików trafia do `migracja.txt`. Plików bez danych meczu aplikacja nie rusza, tylko o nich informuje.
 - **PLI-7.** Ustawienia (`config.json`) i wynik prób enkoderów (`encoders.json`) leżą w `%APPDATA%\com.lolcliprecorder.desktop`.
+- **PLI-8.** Klipy z gwiazdką, czyli wszystko z „Moich klipów” (wycięte ręcznie i powtórki ze skrótu), leżą w osobnym folderze. Domyślnie jest on obok folderu nagrań i ma dopisek ` - moje klipy`. Usunięcie całej zawartości folderu nagrań w Eksploratorze ich nie rusza: zostają w „Moich klipach” z postacią, datą i miniaturką.
+- **PLI-9.** Klipy z gwiazdką, które leżą jeszcze w folderach meczów, np. z wersji 1.3.0 i starszych, aplikacja przenosi przy starcie, po meczu i po zmianie folderu w ustawieniach. Klip, którego nie da się przenieść, zostaje na miejscu i na liście, a aplikacja pokazuje komunikat.
 
 ## 9. Okno, mecze i klipy
 
-- **OKN-1.** Okno ma własny pasek z logo, nazwą i przyciskami minimalizacji, powiększenia i zamknięcia. Za pasek można je przeciągać, a dwuklik je powiększa. Najmniejszy rozmiar to 960 × 600.
+- **OKN-1.** Okno ma własny pasek z logo, nazwą i przyciskami minimalizacji, powiększenia i schowania do zasobnika (krzyżyk, patrz APL-2). Za pasek można je przeciągać, a dwuklik je powiększa. Najmniejszy rozmiar to 960 × 600.
 - **OKN-2.** Po lewej są ikony: Mecze, Moje klipy i na dole Ustawienia. Nazwy widać po najechaniu. Przewija się tylko treść obok.
 - **OKN-3.** **Mecze** są ułożone od najnowszego. Kafelek pokazuje miniaturkę, długość meczu, ikonę i nazwę postaci, KDA, datę, liczbę okien akcji oraz „★ 2”, gdy mecz ma dwa klipy.
 - **OKN-4.** **Moje klipy** to klipy wycięte ręcznie („★ Klip”) i powtórki ze skrótu („★ Skrót”) ze wszystkich meczów. Mają złotą ramkę.
@@ -160,7 +164,7 @@ LoLClips\
 - **OKN-6.** Bez internetu ikony postaci zastępuje pierwsza litera nazwy. Reszta aplikacji działa normalnie.
 - **OKN-7.** Ikona folderu otwiera Eksplorator z zaznaczonym plikiem. Dla meczu jest to pełne nagranie, a bez niego pierwsza powtórka.
 - **OKN-8.** Usuwanie wymaga potwierdzenia i jest trwałe, z pominięciem Kosza.
-- **OKN-9.** Usunięcie meczu kasuje pełne nagranie i powtórki, także te ze skrótu. Klipy wycięte ręcznie zostają w „Moich klipach”.
+- **OKN-9.** Usunięcie meczu kasuje pełne nagranie i powtórki akcji. Klipy z gwiazdką, czyli wycięte ręcznie i ze skrótu, zostają w „Moich klipach”.
 - **OKN-10.** Potwierdzenia znikają same po 6 s. Błędy czekają na zamknięcie.
 
 ## 10. Widok meczu i wycinanie
@@ -210,18 +214,22 @@ LoLClips\
 | Co zachować po meczu | Tylko akcje | Tylko akcje, Cały mecz |
 | Zachowuj akcje | wszystkie | Zabójstwa, Asysty, Śmierci, Wieże, Smoki i Baron, Ulty |
 | Folder nagrań | `Videos\LoLClips` | pełna ścieżka; puste pole przywraca domyślny |
+| Folder klipów z gwiazdką | obok folderu nagrań (PLI-8) | pełna ścieżka; żaden z tych folderów nie może leżeć w drugim; puste pole przywraca domyślny |
 
 - **UST-3.** Język zmienia się od razu, bez ponownego uruchamiania, także w nazwach akcji ze starych meczów.
 - **UST-4.** Przy enkoderze „Automatycznie” widać, który został wybrany. Dopóki trwają próby, lista zawiera wszystkie enkodery.
-- **UST-5.** „Przywróć domyślne” nie zmienia folderu nagrań i można je cofnąć.
-- **UST-6.** Zmiana folderu nie przenosi nagrań. Lista pokazuje zawartość nowego folderu, a stare mecze wracają po przywróceniu poprzedniego.
+- **UST-5.** „Przywróć domyślne” nie zmienia folderu nagrań ani folderu klipów i można je cofnąć.
+- **UST-6.** Zmiana folderu nagrań lub klipów nie przenosi tego, co już w nim jest. Lista pokazuje zawartość nowego folderu, a stare mecze i klipy wracają po przywróceniu poprzedniego. Domyślny folder klipów zmienia się razem z folderem nagrań.
 - **UST-7.** Uszkodzony plik ustawień nie jest nadpisywany sam. Ustawienia pokazują błąd i przycisk „Użyj domyślnych”.
 - **UST-8.** Ustawienia ze starszych wersji zostają. Wyjątkiem są dwie jednorazowe zmiany dawnych wartości domyślnych: `F3` na `Ctrl + F3` i `h264_nvenc` na „Automatycznie”.
 
 ## 13. Uruchamianie, zamykanie i aktualizacja
 
-- **APL-1.** Aplikacja musi być włączona, aby nagrywać. Może być zminimalizowana. Nie uruchamia się razem z Windows.
-- **APL-2.** Zamknięcie okna zamyka aplikację. W trakcie meczu najpierw kończy nagranie i zapisuje mecz, co trwa zwykle kilka sekund.
+- **APL-1.** Aplikacja musi być włączona, aby nagrywać. Może być zminimalizowana lub schowana w zasobniku. Nie uruchamia się razem z Windows.
+- **APL-2.** Zamknięcie okna (krzyżyk, Alt + F4) tylko chowa je do zasobnika, czyli do ikon przy zegarze. Wykrywanie i nagrywanie działają dalej, a odtwarzany film się zatrzymuje.
+- **APL-9.** Lewy przycisk na ikonie w zasobniku otwiera okno. Prawy pokazuje menu „Otwórz” i „Zakończ”, w języku aplikacji.
+- **APL-10.** Aplikację kończy dopiero „Zakończ”. W trakcie meczu najpierw kończy nagranie i zapisuje mecz, co trwa zwykle kilka sekund. Okno i ikona znikają od razu.
+- **APL-11.** Działa tylko jedna kopia aplikacji. Uruchomienie jej drugi raz, np. skrótem z pulpitu, pokazuje okno tej, która już działa.
 - **APL-3.** Po nagłym zabiciu aplikacji ffmpeg też się zamyka. Plik `mecz.mkv` zostaje na dysku, ale nie ma go na liście.
 - **APL-4.** W ustawieniach widać numer wersji i „Sprawdź aktualizacje”. Aplikacja nie sprawdza ich sama.
 - **APL-5.** Gdy jest nowsza wersja, „Zaktualizuj” pobiera instalator, sprawdza jego sumę kontrolną, zamyka aplikację, instaluje i uruchamia ją ponownie. Nagrania i ustawienia zostają.
@@ -241,7 +249,7 @@ To nie są nowe błędy. Każde można zmienić, jeśli będzie przeszkadzać.
 - **OGR-6.** Nagranie jest bez mikrofonu, gdy wybrane urządzenie odłączono, a aplikacja o tym nie informuje.
 - **OGR-7.** Pliki HEVC mogą nie działać w części przeglądarek i serwisów.
 - **OGR-8.** Instalator nie jest podpisany, więc Windows może pokazać ostrzeżenie SmartScreen.
-- **OGR-9.** Aplikacja nie blokuje drugiego uruchomienia. Dwie włączone kopie mogą nagrywać ten sam mecz jednocześnie. Wynika to z kodu, nie było sprawdzane.
+- **OGR-13.** Windows 11 domyślnie ukrywa ikonę pod strzałką w zasobniku. Można ją stamtąd przeciągnąć na pasek zadań.
 - **OGR-12.** Kafelka potwierdzenia może nie być widać, gdy gra działa w trybie „Pełny ekran”. Jest przeznaczony dla trybu „Bez ramek”. Zapis powtórki działa tak samo.
 - **OGR-10.** Nagrania z wersji 1.1.1 i starszych mogą mieć dźwięk spóźniony o 0,1–0,4 s. Aplikacja nie poprawia starych plików.
 
@@ -270,6 +278,7 @@ Tauri 2: backend w Rust (`src-tauri/src`), interfejs w React i TypeScript (`src`
 | `overlay.rs` | kafelek potwierdzenia nad grą | SKR |
 | `library.rs`, `migration.rs` | pliki, lista meczów i klipów, stary układ | PLI, OKN |
 | `config.rs`, `models.rs`, `src/settings.ts` | ustawienia i modele danych | UST |
+| `tray.rs` | ikona w zasobniku i chowanie okna | APL |
 | `update.rs` | aktualizacja | APL |
 | `lib.rs`, `commands.rs`, `job.rs` | start, zamykanie, polecenia dla interfejsu | APL |
 | `src/views/*`, `src/player.ts`, `src/timeline.ts` | ekrany, odtwarzacz i oś czasu | OKN, WID, ODT |
@@ -284,6 +293,8 @@ Najnowsze na górze. Kolumna „Punkty” mówi, które opisy się zmieniły.
 
 | Wersja | Data | Co się zmieniło | Punkty |
 | --- | --- | --- | --- |
+| 1.4.0 | 2026-12-27 | Krzyżyk chowa aplikację do zasobnika, a kończy ją „Zakończ” z menu ikony. Działa tylko jedna kopia aplikacji | OKN-1, APL-1, APL-2, APL-9 do APL-11, OGR-9 (usunięte), OGR-13 |
+| 1.4.0 | 2026-12-27 | Klipy z gwiazdką mają osobny folder i zostają po usunięciu nagrań lub meczu | PLI-1, PLI-4, PLI-8, PLI-9, OKN-9, UST-5, UST-6 |
 | 1.3.0 | 2026-12-22 | Skrót powtórki działa w trakcie gry, bliskie naciśnięcia dają jedno nagranie, a kafelek potwierdza zapis | SKR-1 do SKR-4, SKR-7, ZAP-5, OGR-12 |
 | 1.2.1 | 2026-12-20 | Bliskie akcje tworzą jeden klip. Pełne nagranie nie znika, gdy jakaś akcja nie trafiła do powtórek | AKC-4, ZAP-4, ZAP-5, ZAP-6 |
 | 1.2.1 | 2026-12-20 | Aktualna sekunda na osi czasu. Uchwytów nie blokuje już powiadomienie ani zaznaczony tekst | WID-5, WID-7, WID-9 |

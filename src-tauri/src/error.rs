@@ -95,6 +95,13 @@ impl From<LibraryError> for ErrorInfo {
             LibraryError::Io { path, source } => Self::new("file_access")
                 .with("path", path.display())
                 .with("detail", source),
+            LibraryError::StarredNotMoved(source) => {
+                let detail = match *source {
+                    LibraryError::Io { path, source } => format!("{}: {source}", path.display()),
+                    other => other.to_string(),
+                };
+                Self::new("starred_not_moved").with("detail", detail)
+            }
             LibraryError::Serialize(source) => Self::new("serialize").with("detail", source),
             LibraryError::Ffmpeg(source) => source.into(),
         }

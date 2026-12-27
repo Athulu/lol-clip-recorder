@@ -38,6 +38,8 @@ pub enum LibraryError {
     },
     Serialize(serde_json::Error),
     Ffmpeg(FfmpegError),
+    /// Klip z gwiazdką został w folderze meczu.
+    StarredNotMoved(Box<LibraryError>),
 }
 
 impl fmt::Display for LibraryError {
@@ -57,6 +59,9 @@ impl fmt::Display for LibraryError {
                 write!(f, "Nie można przygotować danych meczu do zapisu: {source}")
             }
             Self::Ffmpeg(source) => source.fmt(f),
+            Self::StarredNotMoved(source) => {
+                write!(f, "Klip z gwiazdką został w folderze meczu: {source}")
+            }
         }
     }
 }
@@ -67,6 +72,7 @@ impl std::error::Error for LibraryError {
             Self::Io { source, .. } => Some(source),
             Self::Serialize(source) => Some(source),
             Self::Ffmpeg(source) => Some(source),
+            Self::StarredNotMoved(source) => Some(source.as_ref()),
             Self::InvalidId(_)
             | Self::MatchNotFound(_)
             | Self::FileNotFound(_)
@@ -83,7 +89,36 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> LibraryError + '_ {
     }
 }
 
+/// Folder nagrań i osobny folder na klipy z gwiazdką, czyli klipy wycięte ręcznie i powtórki
+/// ze skrótu. Bez osobnego folderu klipy zostają w folderach meczów.
+#[derive(Debug, Clone, Copy)]
+pub struct Library<'a> {
+    root: &'a Path,
+    starred: Option<&'a Path>,
+}
+
+impl<'a> Library<'a> {
+    pub fn with_starred(root: &'a Path, starred: &'a Path) -> Self {
+        Self {
+            root,
+            starred: Some(starred),
+        }
+    }
+}
+
+impl<'a, P: AsRef<Path> + ?Sized> From<&'a P> for Library<'a> {
+    fn from(root: &'a P) -> Self {
+        Self {
+            root: root.as_ref(),
+            starred: None,
+        }
+    }
+}
+
 /// Ścieżki plików jednego meczu.
+///
+/// W folderze na klipy z gwiazdką folder meczu zawiera same klipy i folder `dane`, więc
+/// działa także po usunięciu całego folderu nagrań.
 ///
 /// Układ: `<dzień>\<godzina> <postać>\` z plikiem `mecz.mkv` i folderami `powtorki`, `klipy`
 /// i `dane`. Nagrania, których nie udało się przenieść, mają nadal pliki `match_<id>.*`.
@@ -126,15 +161,33 @@ impl MatchFiles {
         }
     }
 
+    /// Klipy jednego meczu w folderze na klipy z gwiazdką.
+    fn in_starred_folder(folder: &Path) -> Self {
+        Self {
+            replays: folder.to_path_buf(),
+            clips: folder.to_path_buf(),
+            ..Self::in_folder(folder)
+        }
+    }
+
     /// Tworzy folder dla meczu, który właśnie się zaczął.
     pub fn create(root: &Path, created_at: &str, champion: &str) -> Result<Self, LibraryError> {
+        Self::create_as(Self::in_folder, root, created_at, champion)
+    }
+
+    fn create_as(
+        layout: fn(&Path) -> Self,
+        root: &Path,
+        created_at: &str,
+        champion: &str,
+    ) -> Result<Self, LibraryError> {
         let (day, name) = folder_names(created_at, champion);
         let day = root.join(day);
         fs::create_dir_all(&day).map_err(io_error(&day))?;
         for folder in folder_candidates(&day, &name) {
             match fs::create_dir(&folder) {
                 Ok(()) => {
-                    let files = Self::in_folder(&folder);
+                    let files = layout(&folder);
                     let data = files.data_dir();
                     fs::create_dir(&data).map_err(io_error(&data))?;
                     return Ok(files);
@@ -160,6 +213,21 @@ impl MatchFiles {
 
     fn is_legacy(&self) -> bool {
         !self.clip_prefix.is_empty()
+    }
+
+    /// Czy w folderze klipów jest coś oprócz folderu `dane`.
+    fn has_clips(&self) -> bool {
+        let data = self.data_dir();
+        fs::read_dir(&self.clips)
+            .is_ok_and(|entries| entries.flatten().any(|entry| entry.path() != data))
+    }
+
+    /// Usuwa dane meczu, z którego nie zostało nic innego.
+    fn remove_data(&self) -> Result<(), LibraryError> {
+        let data = self.data_dir();
+        fs::remove_dir_all(&data).map_err(io_error(&data))?;
+        self.remove_empty_folders();
+        Ok(())
     }
 
     /// Usuwa puste foldery meczu i dnia. Folder z jakimkolwiek plikiem zostaje.
@@ -265,8 +333,10 @@ fn to_local(utc: SYSTEMTIME) -> SYSTEMTIME {
 ///
 /// Ścieżki wynikają z położenia plików, a nie z treści `.json`, więc lista działa także
 /// po przeniesieniu folderu lub zmianie jego nazwy.
-pub fn list_matches(dir: &Path) -> Result<Vec<MatchMetadata>, LibraryError> {
-    let mut matches: Vec<MatchMetadata> = scan(dir)?
+pub fn list_matches<'a>(
+    library: impl Into<Library<'a>>,
+) -> Result<Vec<MatchMetadata>, LibraryError> {
+    let mut matches: Vec<MatchMetadata> = scan(library.into())?
         .into_iter()
         .filter(|(files, metadata)| {
             let actions = metadata.recording_mode == RecordingMode::Actions;
@@ -278,8 +348,39 @@ pub fn list_matches(dir: &Path) -> Result<Vec<MatchMetadata>, LibraryError> {
     Ok(matches)
 }
 
+/// Mecze z folderu nagrań. Powtórki ze skrótu mają ścieżki także wtedy, gdy leżą już
+/// w folderze na klipy z gwiazdką.
+fn scan(library: Library) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
+    let mut matches = scan_recordings(library.root)?;
+    let starred = scan_starred(library)?;
+    for (_, metadata) in &mut matches {
+        let Some((files, _)) = starred.iter().find(|(_, other)| other.id == metadata.id) else {
+            continue;
+        };
+        for window in &mut metadata.clip_windows {
+            if window.kind == WindowKind::Manual && window.path.is_none() {
+                window.path = existing_file(&files.clips, window.file.as_deref());
+            }
+        }
+    }
+    Ok(matches)
+}
+
+fn scan_recordings(root: &Path) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
+    scan_as(MatchFiles::in_folder, root)
+}
+
+fn scan_starred(library: Library) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
+    library.starred.map_or(Ok(Vec::new()), |root| {
+        scan_as(MatchFiles::in_starred_folder, root)
+    })
+}
+
 /// Wszystkie mecze z czytelnymi danymi, w nowym i starym układzie, także te bez nagrania.
-fn scan(root: &Path) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
+fn scan_as(
+    layout: fn(&Path) -> MatchFiles,
+    root: &Path,
+) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,
         // Folder powstaje dopiero przy pierwszym nagraniu.
@@ -294,7 +395,7 @@ fn scan(root: &Path) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
             }
         } else if let Ok(folders) = fs::read_dir(entry.path()) {
             let folders = folders.flatten().map(|folder| folder.path());
-            found.extend(folders.filter_map(|f| read_match(MatchFiles::in_folder(&f), None)));
+            found.extend(folders.filter_map(|f| read_match(layout(&f), None)));
         }
     }
     Ok(found)
@@ -315,10 +416,7 @@ fn read_match(files: MatchFiles, id: Option<&str>) -> Option<(MatchFiles, MatchM
         RecordingMode::Actions => String::new(),
     };
     for window in &mut metadata.clip_windows {
-        let path = window.file.as_ref().map(|file| files.replays.join(file));
-        window.path = path
-            .filter(|path| path.is_file())
-            .map(|path| path_text(&path));
+        window.path = existing_file(&files.replays, window.file.as_deref());
     }
     metadata.thumbnail_path = files
         .thumbnail
@@ -327,14 +425,19 @@ fn read_match(files: MatchFiles, id: Option<&str>) -> Option<(MatchFiles, MatchM
     Some((files, metadata))
 }
 
+fn existing_file(dir: &Path, file: Option<&str>) -> Option<String> {
+    let path = dir.join(file?);
+    path.is_file().then(|| path_text(&path))
+}
+
 pub(crate) fn read_metadata(path: &Path) -> Option<MatchMetadata> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
 /// Mecz o podanym `id`, w nowym lub starym układzie.
-fn find(root: &Path, id: &str) -> Result<(MatchFiles, MatchMetadata), LibraryError> {
+fn find(library: Library, id: &str) -> Result<(MatchFiles, MatchMetadata), LibraryError> {
     check_id(id)?;
-    let mut matches = scan(root)?.into_iter();
+    let mut matches = scan(library)?.into_iter();
     matches
         .find(|(_, metadata)| metadata.id == id)
         .ok_or_else(|| LibraryError::MatchNotFound(id.to_string()))
@@ -354,12 +457,19 @@ pub fn save_metadata(path: &Path, metadata: &MatchMetadata) -> Result<(), Librar
 }
 
 /// Trwale usuwa nagranie, powtórki, metadane i miniaturkę. Ręcznie wycięte klipy zostają,
-/// a z nimi dane meczu, aby klip nadal pokazywał postać i datę.
-pub fn delete_match(dir: &Path, id: &str) -> Result<(), LibraryError> {
+/// a z nimi dane meczu, aby klip nadal pokazywał postać i datę. W osobnym folderze zostają
+/// też powtórki ze skrótu.
+pub fn delete_match<'a>(library: impl Into<Library<'a>>, id: &str) -> Result<(), LibraryError> {
+    let library = library.into();
+    let dir = library.root;
     check_id(id)?;
-    let found = scan(dir)?
-        .into_iter()
-        .find(|(files, metadata)| !files.is_legacy() && metadata.id == id);
+    let in_folder =
+        |(files, metadata): &(MatchFiles, MatchMetadata)| !files.is_legacy() && metadata.id == id;
+    if let Some((files, _)) = scan_recordings(dir)?.into_iter().find(in_folder) {
+        // Klip, który nie trafił jeszcze do osobnego folderu, zniknąłby razem z meczem.
+        collect_match(library, &files)?;
+    }
+    let found = scan_recordings(dir)?.into_iter().find(in_folder);
     if let Some((files, mut metadata)) = found {
         // Nagranie jest pierwsze: gdy blokuje je inny program, mecz zostaje cały na liście.
         remove_if_exists(&files.video)?;
@@ -369,14 +479,11 @@ pub fn delete_match(dir: &Path, id: &str) -> Result<(), LibraryError> {
             }
             _ => {}
         }
-        if has_files(&files.clips) {
+        if files.has_clips() {
             metadata.deleted = true;
             return save_metadata(&files.metadata, &metadata);
         }
-        let data = files.data_dir();
-        fs::remove_dir_all(&data).map_err(io_error(&data))?;
-        files.remove_empty_folders();
-        return Ok(());
+        return files.remove_data();
     }
 
     let files = MatchFiles::new(dir, id)?;
@@ -400,18 +507,200 @@ fn remove_if_exists(path: &Path) -> Result<bool, LibraryError> {
     }
 }
 
-fn has_files(dir: &Path) -> bool {
-    fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+/// Przenosi klipy z gwiazdką ze wszystkich meczów do osobnego folderu. Klip, którego nie
+/// udało się przenieść, zostaje w folderze meczu i nadal jest na liście.
+pub fn collect_starred(library: Library) -> Vec<LibraryError> {
+    let Some(root) = library.starred else {
+        return Vec::new();
+    };
+    match scan_recordings(library.root) {
+        Ok(matches) => matches
+            .into_iter()
+            .filter_map(|(files, metadata)| move_starred(root, &files, metadata).err())
+            .collect(),
+        Err(err) => vec![err],
+    }
 }
 
-/// Wycina klip do folderu `klipy` meczu i zwraca jego ścieżkę. Nie nadpisuje wcześniejszych klipów.
-pub fn export_clip(
-    dir: &Path,
+/// To samo co [`collect_starred`], ale dla jednego meczu w nowym układzie.
+pub fn collect_match(library: Library, files: &MatchFiles) -> Result<(), LibraryError> {
+    match (library.starred, read_match(files.clone(), None)) {
+        (Some(root), Some((files, metadata))) => move_starred(root, &files, metadata),
+        _ => Ok(()),
+    }
+}
+
+fn move_starred(
+    root: &Path,
+    files: &MatchFiles,
+    metadata: MatchMetadata,
+) -> Result<(), LibraryError> {
+    let clips = clip_files(files);
+    let is_starred = |w: &ClipWindow| w.kind == WindowKind::Manual && w.path.is_some();
+    if clips.is_empty() && !metadata.clip_windows.iter().any(is_starred) {
+        return Ok(());
+    }
+    let failed = |err| LibraryError::StarredNotMoved(Box::new(err));
+    let target = starred_folder(root, &metadata).map_err(failed)?;
+    let deleted = metadata.deleted;
+    let moved = move_clips(files, &target, &clips)
+        .and_then(|()| move_manual_replays(files, &target, metadata));
+    remove_unused(&target);
+    moved.map_err(failed)?;
+
+    if deleted && !files.is_legacy() && !files.has_clips() {
+        return files.remove_data();
+    }
+    // Udaje się tylko wtedy, gdy foldery są puste.
+    for folder in [
+        &files.clips,
+        &files.replays,
+        &files.data_dir().join(CLIPS_DIR),
+    ] {
+        let _ = fs::remove_dir(folder);
+    }
+    Ok(())
+}
+
+fn move_clips(
+    files: &MatchFiles,
+    target: &MatchFiles,
+    clips: &[(PathBuf, String)],
+) -> Result<(), LibraryError> {
+    for (path, stem) in clips {
+        let moved = unused_path(&target.clips, stem);
+        move_file(path, &moved)?;
+        move_thumbnail(files, target, path, &moved);
+    }
+    Ok(())
+}
+
+fn move_manual_replays(
+    files: &MatchFiles,
+    target: &MatchFiles,
+    mut metadata: MatchMetadata,
+) -> Result<(), LibraryError> {
+    for index in 0..metadata.clip_windows.len() {
+        let window = &metadata.clip_windows[index];
+        let (WindowKind::Manual, Some(path)) = (window.kind, &window.path) else {
+            continue;
+        };
+        let path = PathBuf::from(path);
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let moved = unused_path(&target.clips, &stem);
+        let name = moved.file_name().unwrap_or_default().to_string_lossy();
+        let renamed = window.file.as_deref() != Some(&*name);
+
+        // Najpierw dane, aby po przerwaniu powtórka nie wyglądała na klip wycięty ręcznie.
+        let moved_window = ClipWindow {
+            file: Some(name.to_string()),
+            ..window.clone()
+        };
+        let mut starred = read_metadata(&target.metadata).unwrap_or_default();
+        let others = |w: &ClipWindow| w.file.as_deref() != Some(&*name);
+        starred.clip_windows.retain(others);
+        starred.clip_windows.push(moved_window.clone());
+        save_metadata(&target.metadata, &starred)?;
+        move_file(&path, &moved)?;
+        move_thumbnail(files, target, &path, &moved);
+
+        metadata.clip_windows[index] = moved_window;
+        if renamed {
+            save_metadata(&files.metadata, &metadata)?;
+        }
+    }
+    Ok(())
+}
+
+/// Folder meczu na klipy z gwiazdką. Powstaje przy pierwszym klipie.
+fn starred_folder(root: &Path, metadata: &MatchMetadata) -> Result<MatchFiles, LibraryError> {
+    let mut existing = scan_as(MatchFiles::in_starred_folder, root)?.into_iter();
+    if let Some((files, _)) = existing.find(|(_, other)| other.id == metadata.id) {
+        return Ok(files);
+    }
+    let files = MatchFiles::create_as(
+        MatchFiles::in_starred_folder,
+        root,
+        &metadata.created_at,
+        &metadata.champion,
+    )?;
+    let starred = MatchMetadata {
+        video_path: String::new(),
+        thumbnail_path: None,
+        clip_windows: Vec::new(),
+        deleted: true,
+        ..metadata.clone()
+    };
+    if let Err(err) = save_metadata(&files.metadata, &starred) {
+        remove_unused(&files);
+        return Err(err);
+    }
+    Ok(files)
+}
+
+/// Usuwa folder na klipy z gwiazdką, do którego żaden klip nie trafił.
+fn remove_unused(files: &MatchFiles) {
+    if !files.has_clips() {
+        let _ = files.remove_data();
+    }
+}
+
+/// Bez miniaturki lista klipów utworzy ją ponownie, więc błąd nie ma znaczenia.
+fn move_thumbnail(files: &MatchFiles, target: &MatchFiles, from: &Path, to: &Path) {
+    let thumbnail = |files: &MatchFiles, clip: &Path| {
+        files.clip_thumbnail(&clip.file_name().unwrap_or_default().to_string_lossy())
+    };
+    let (from, to) = (thumbnail(files, from), thumbnail(target, to));
+    let _ = fs::create_dir_all(to.with_file_name(""));
+    if fs::rename(&from, &to).is_err() {
+        let _ = fs::remove_file(&from);
+    }
+}
+
+fn move_file(from: &Path, to: &Path) -> Result<(), LibraryError> {
+    match fs::rename(from, to) {
+        Err(err) if err.kind() == io::ErrorKind::CrossesDevices => copy_and_remove(from, to),
+        result => result,
+    }
+    .map_err(io_error(from))
+}
+
+/// Przeniesienie na inny dysk. Oryginał znika dopiero wtedy, gdy kopia jest cała.
+fn copy_and_remove(from: &Path, to: &Path) -> io::Result<()> {
+    let partial = to.with_extension("tmp");
+    fs::copy(from, &partial)
+        .and_then(|_| fs::rename(&partial, to))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&partial);
+        })?;
+    fs::remove_file(from).inspect_err(|_| {
+        // Zostaje oryginał, aby ten sam klip nie był na liście dwa razy.
+        let _ = fs::remove_file(to);
+    })
+}
+
+/// Klipy wycięte ręcznie: ścieżka i nazwa bez rozszerzenia oraz przedrostka starego układu.
+fn clip_files(files: &MatchFiles) -> Vec<(PathBuf, String)> {
+    let entries = fs::read_dir(&files.clips).into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?.strip_prefix(&files.clip_prefix)?;
+            Some((entry.path(), name.strip_suffix(".mp4")?.to_string()))
+        })
+        .collect()
+}
+
+/// Wycina klip do osobnego folderu albo do folderu `klipy` meczu i zwraca jego ścieżkę.
+/// Nie nadpisuje wcześniejszych klipów.
+pub fn export_clip<'a>(
+    library: impl Into<Library<'a>>,
     id: &str,
     start_sec: f64,
     end_sec: f64,
 ) -> Result<PathBuf, LibraryError> {
-    let (files, metadata) = find(dir, id)?;
+    let library = library.into();
+    let (files, metadata) = find(library, id)?;
     // W trybie „Tylko akcje” źródłem jest powtórka, która zawiera cały fragment.
     let (source, offset) = match metadata.recording_mode {
         RecordingMode::Full if files.video.is_file() => (files.video.clone(), 0.0),
@@ -430,6 +719,10 @@ pub fn export_clip(
             })
             .ok_or(LibraryError::Ffmpeg(FfmpegError::EmptyResult))?,
     };
+    let files = match library.starred {
+        Some(root) => starred_folder(root, &metadata)?,
+        None => files,
+    };
     fs::create_dir_all(&files.clips).map_err(io_error(&files.clips))?;
 
     let name = format!(
@@ -442,6 +735,9 @@ pub fn export_clip(
     ffmpeg::export_clip(&source, start_sec - offset, end_sec - offset, &output).map_err(|err| {
         // Przerwany eksport mógł zostawić niepełny plik.
         let _ = fs::remove_file(&output);
+        if library.starred.is_some() {
+            remove_unused(&files);
+        }
         LibraryError::Ffmpeg(err)
     })?;
     Ok(output)
@@ -553,8 +849,13 @@ fn file_label(event: &GameEvent) -> &'static str {
 }
 
 /// Zapisuje okno akcji jako plik, jeśli jeszcze go nie ma, i zwraca aktualne dane meczu.
-pub fn save_replay(root: &Path, id: &str, index: usize) -> Result<MatchMetadata, LibraryError> {
-    let (files, mut metadata) = find(root, id)?;
+pub fn save_replay<'a>(
+    library: impl Into<Library<'a>>,
+    id: &str,
+    index: usize,
+) -> Result<MatchMetadata, LibraryError> {
+    let library = library.into();
+    let (files, mut metadata) = find(library, id)?;
     let missing = || LibraryError::FileNotFound(format!("{id} / {}", index + 1));
     let window = metadata.clip_windows.get(index).ok_or_else(missing)?;
     if window.path.is_some() {
@@ -572,13 +873,18 @@ pub fn save_replay(root: &Path, id: &str, index: usize) -> Result<MatchMetadata,
         .and_then(|n| n.to_str())
         .map(str::to_string);
     window.path = Some(path_text(&path));
+    let is_manual = window.kind == WindowKind::Manual;
     save_metadata(&files.metadata, &metadata)?;
+    if is_manual && library.starred.is_some() {
+        collect_match(library, &files)?;
+        return Ok(find(library, id)?.1);
+    }
     Ok(metadata)
 }
 
 /// Pełne nagranie, a bez niego pierwsza powtórka.
-pub fn match_file(root: &Path, id: &str) -> Result<PathBuf, LibraryError> {
-    let (files, metadata) = find(root, id)?;
+pub fn match_file<'a>(library: impl Into<Library<'a>>, id: &str) -> Result<PathBuf, LibraryError> {
+    let (files, metadata) = find(library.into(), id)?;
     if files.video.is_file() {
         return Ok(files.video);
     }
@@ -587,18 +893,22 @@ pub fn match_file(root: &Path, id: &str) -> Result<PathBuf, LibraryError> {
     replay.ok_or_else(|| LibraryError::FileNotFound(path_text(&files.video)))
 }
 
-pub fn replay_file(root: &Path, id: &str, index: usize) -> Result<PathBuf, LibraryError> {
-    let (_, metadata) = find(root, id)?;
+pub fn replay_file<'a>(
+    library: impl Into<Library<'a>>,
+    id: &str,
+    index: usize,
+) -> Result<PathBuf, LibraryError> {
+    let (_, metadata) = find(library.into(), id)?;
     let window = metadata.clip_windows.into_iter().nth(index);
     let path = window.and_then(|w| w.path).map(PathBuf::from);
     path.ok_or_else(|| LibraryError::FileNotFound(format!("{id} / {}", index + 1)))
 }
 
 /// Ręcznie wycięte klipy i powtórki z klawisza ze wszystkich meczów, od najnowszego.
-/// Brakujące miniaturki powstają przy okazji.
-pub fn list_clips(root: &Path) -> Result<Vec<ClipInfo>, LibraryError> {
+/// Brakujące miniaturki powstają przy okazji. Nie wymaga, aby istniał folder nagrań.
+pub fn list_clips<'a>(library: impl Into<Library<'a>>) -> Result<Vec<ClipInfo>, LibraryError> {
     let mut clips = Vec::new();
-    for (files, metadata) in scan(root)? {
+    for (files, metadata) in clip_places(library.into())? {
         let info = |path: PathBuf, hotkey, range: Option<(f64, f64)>| {
             let file = path.file_name()?.to_str()?.to_string();
             let thumbnail = files.clip_thumbnail(&file);
@@ -618,16 +928,14 @@ pub fn list_clips(root: &Path) -> Result<Vec<ClipInfo>, LibraryError> {
                 end_sec: range.map(|(_, end)| end),
             })
         };
-        for entry in fs::read_dir(&files.clips).into_iter().flatten().flatten() {
-            let name = entry.file_name();
-            let Some(name) = name
-                .to_str()
-                .and_then(|n| n.strip_prefix(&files.clip_prefix))
-            else {
-                continue;
-            };
-            if let Some(stem) = name.strip_suffix(".mp4") {
-                clips.extend(info(entry.path(), false, clip_range(stem)));
+        // W osobnym folderze powtórki ze skrótu leżą razem z wyciętymi klipami.
+        let is_replay = |path: &Path| {
+            let mut windows = metadata.clip_windows.iter();
+            windows.any(|w| w.path.as_deref().is_some_and(|p| Path::new(p) == path))
+        };
+        for (path, stem) in clip_files(&files) {
+            if !is_replay(&path) {
+                clips.extend(info(path, false, clip_range(&stem)));
             }
         }
         for window in &metadata.clip_windows {
@@ -656,44 +964,70 @@ fn clip_range(stem: &str) -> Option<(f64, f64)> {
     Some((clock(start)?, clock(end)?)).filter(|(start, end)| start <= end)
 }
 
-/// Plik klipu lub powtórki z klawisza. Nazwa nie może wskazywać innego folderu.
-pub fn clip_file(root: &Path, id: &str, file: &str) -> Result<PathBuf, LibraryError> {
-    let (files, metadata) = find(root, id)?;
-    find_clip(&files, &metadata, file)
+/// Miejsca z klipami, najpierw osobny folder. Ten sam mecz może być w obu.
+fn clip_places(library: Library) -> Result<Vec<(MatchFiles, MatchMetadata)>, LibraryError> {
+    let mut places = scan_starred(library)?;
+    places.extend(scan_recordings(library.root)?);
+    Ok(places)
 }
 
-fn find_clip(
-    files: &MatchFiles,
-    metadata: &MatchMetadata,
+/// Plik klipu lub powtórki z klawisza. Nazwa nie może wskazywać innego folderu.
+pub fn clip_file<'a>(
+    library: impl Into<Library<'a>>,
+    id: &str,
     file: &str,
 ) -> Result<PathBuf, LibraryError> {
+    check_id(id)?;
+    let mut places = clip_places(library.into())?;
+    places.retain(|(_, metadata)| metadata.id == id);
+    if places.is_empty() {
+        return Err(LibraryError::MatchNotFound(id.to_string()));
+    }
+    let mut paths = places.iter().filter_map(|(f, m)| find_clip(f, m, file));
+    paths
+        .next()
+        .ok_or_else(|| LibraryError::FileNotFound(file.to_string()))
+}
+
+fn find_clip(files: &MatchFiles, metadata: &MatchMetadata, file: &str) -> Option<PathBuf> {
     let plain = !file.contains(['/', '\\', ':']) && file != "..";
     let clip = files.clips.join(file);
     if plain && clip.is_file() {
-        return Ok(clip);
+        return Some(clip);
     }
     let mut windows = metadata.clip_windows.iter();
     windows
         .find(|w| w.kind == WindowKind::Manual && w.file.as_deref() == Some(file))
         .and_then(|w| w.path.as_ref().map(PathBuf::from))
-        .ok_or_else(|| LibraryError::FileNotFound(file.to_string()))
 }
 
 /// Trwale usuwa klip lub powtórkę z klawisza. Po usuniętym meczu bez klipów nic nie zostaje.
-pub fn delete_clip(root: &Path, id: &str, file: &str) -> Result<(), LibraryError> {
-    let (files, mut metadata) = find(root, id)?;
-    let path = find_clip(&files, &metadata, file)?;
+pub fn delete_clip<'a>(
+    library: impl Into<Library<'a>>,
+    id: &str,
+    file: &str,
+) -> Result<(), LibraryError> {
+    let library = library.into();
+    let path = clip_file(library, id, file)?;
     remove_if_exists(&path)?;
-    let _ = fs::remove_file(files.clip_thumbnail(file));
-    if path.starts_with(&files.replays) {
-        let is_deleted = |w: &ClipWindow| w.file.as_deref() == Some(file);
-        metadata.clip_windows.retain(|window| !is_deleted(window));
-        save_metadata(&files.metadata, &metadata)?;
-    }
-    if metadata.deleted && !has_files(&files.clips) {
-        let data = files.data_dir();
-        fs::remove_dir_all(&data).map_err(io_error(&data))?;
-        files.remove_empty_folders();
+    for (files, mut metadata) in clip_places(library)? {
+        if metadata.id != id {
+            continue;
+        }
+        if path.starts_with(&files.clips) || path.starts_with(&files.replays) {
+            let _ = fs::remove_file(files.clip_thumbnail(file));
+        }
+        // Powtórka z osobnego folderu jest też w danych meczu w folderze nagrań.
+        let is_deleted = |w: &ClipWindow| {
+            w.kind == WindowKind::Manual && w.file.as_deref() == Some(file) && w.path.is_none()
+        };
+        if metadata.clip_windows.iter().any(is_deleted) {
+            metadata.clip_windows.retain(|window| !is_deleted(window));
+            save_metadata(&files.metadata, &metadata)?;
+        }
+        if metadata.deleted && !files.has_clips() {
+            files.remove_data()?;
+        }
     }
     Ok(())
 }
@@ -1144,6 +1478,161 @@ mod tests {
         delete_clip(dir.path(), "1", "00m05s-00m07s.mp4").unwrap();
         delete_clip(dir.path(), "1", "mój najlepszy.mp4").unwrap();
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// Mecz z klipem i powtórką ze skrótu w starym miejscu, czyli w folderze meczu.
+    fn add_starred(root: &Path, id: &str) -> MatchFiles {
+        let files = add_folder(root, id, "Vi");
+        record(&files.video);
+        let mut windows = vec![
+            window(1.0, 4.0, WindowKind::Manual),
+            window(5.0, 9.0, WindowKind::Auto),
+        ];
+        cut_replays(&files, &mut windows, |_| true).unwrap();
+        set_windows(&files, windows, RecordingMode::Full);
+        export_clip(root, id, 5.0, 7.0).unwrap();
+        files
+    }
+
+    fn clip_names(library: Library) -> Vec<(String, bool)> {
+        let clips = list_clips(library).unwrap();
+        clips.into_iter().map(|c| (c.file, c.hotkey)).collect()
+    }
+
+    #[test]
+    fn starred_clips_survive_deletion_of_all_recordings() {
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        let library = Library::with_starred(dir.path(), starred.path());
+        let files = add_starred(dir.path(), "1");
+        let before = clip_names(library);
+        assert_eq!(before.len(), 2);
+
+        assert!(collect_starred(library).is_empty());
+        assert!(collect_starred(library).is_empty());
+
+        assert_eq!(clip_names(library), before);
+        assert!(!files.clips.exists());
+        // Zostaje powtórka akcji, a powtórka ze skrótu nadal otwiera się z widoku meczu.
+        assert_eq!(fs::read_dir(&files.replays).unwrap().count(), 1);
+        let listed = list_matches(library).unwrap().remove(0);
+        let manual = PathBuf::from(listed.clip_windows[0].path.as_ref().unwrap());
+        assert!(manual.starts_with(starred.path()) && manual.is_file());
+        assert_eq!(replay_file(library, "1", 0).unwrap(), manual);
+
+        fs::remove_dir_all(dir.path()).unwrap();
+        let clips = list_clips(library).unwrap();
+        assert_eq!(clip_names(library), before);
+        assert!(clips.iter().all(|c| c.champion == "Vi"
+            && c.thumbnail_path.is_some()
+            && Path::new(&c.path).starts_with(starred.path())));
+        for (file, _) in &before {
+            delete_clip(library, "1", file).unwrap();
+        }
+        assert_eq!(fs::read_dir(starred.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn deleting_match_keeps_starred_clips() {
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        let library = Library::with_starred(dir.path(), starred.path());
+        // Klipy nie są jeszcze przeniesione.
+        add_starred(dir.path(), "1");
+
+        delete_match(library, "1").unwrap();
+        assert_eq!(clip_names(library).len(), 2);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn clips_left_after_deleted_match_are_moved_too() {
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        add_starred(dir.path(), "1");
+        delete_match(dir.path(), "1").unwrap();
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        let library = Library::with_starred(dir.path(), starred.path());
+        assert!(collect_starred(library).is_empty());
+        assert_eq!(clip_names(library).len(), 1);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn new_clips_go_straight_to_starred_folder() {
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        let library = Library::with_starred(dir.path(), starred.path());
+        let files = add_starred(dir.path(), "1");
+        assert!(collect_starred(library).is_empty());
+
+        let clip = export_clip(library, "1", 5.0, 7.0).unwrap();
+        assert!(clip.starts_with(starred.path()));
+        assert!(clip.ends_with("00m05s-00m07s_2.mp4"));
+        assert_eq!(
+            clip_file(library, "1", "00m05s-00m07s_2.mp4").unwrap(),
+            clip
+        );
+        // Usunięta powtórka ze skrótu znika też z danych meczu.
+        delete_clip(library, "1", "Powtorka 00m04s.mp4").unwrap();
+        let windows = read_metadata(&files.metadata).unwrap().clip_windows;
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].kind, WindowKind::Auto);
+    }
+
+    #[test]
+    fn failed_export_leaves_no_starred_folder() {
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        let library = Library::with_starred(dir.path(), starred.path());
+        add_folder(dir.path(), "1", "Vi");
+        assert!(export_clip(library, "1", 0.0, 1.0).is_err());
+        assert_eq!(fs::read_dir(starred.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn locked_clip_stays_in_match_folder_and_on_the_list() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (dir, starred) = (tempdir().unwrap(), tempdir().unwrap());
+        let library = Library::with_starred(dir.path(), starred.path());
+        let files = add_starred(dir.path(), "1");
+        let before = clip_names(library);
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(files.replays.join("Powtorka 00m04s.mp4"))
+            .unwrap();
+
+        let errors = collect_starred(library);
+        assert!(
+            matches!(errors[..], [LibraryError::StarredNotMoved(_)]),
+            "{errors:?}"
+        );
+        assert_eq!(clip_names(library), before);
+        // Usunięcie meczu skasowałoby tę powtórkę, więc jest odrzucane.
+        assert!(delete_match(library, "1").is_err());
+        assert!(files.video.exists());
+
+        drop(lock);
+        assert!(collect_starred(library).is_empty());
+        assert_eq!(clip_names(library), before);
+        assert!(!files.replays.join("Powtorka 00m04s.mp4").exists());
+    }
+
+    #[test]
+    fn moving_to_another_disk_never_loses_the_clip() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempdir().unwrap();
+        let (from, to) = (dir.path().join("a.mp4"), dir.path().join("b.mp4"));
+        fs::write(&from, "klip").unwrap();
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&from)
+            .unwrap();
+        assert!(copy_and_remove(&from, &to).is_err());
+        assert!(from.exists() && !to.exists());
+        drop(lock);
+
+        copy_and_remove(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(&to).unwrap(), "klip");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

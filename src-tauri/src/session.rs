@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 use crate::error::ErrorInfo;
 use crate::ffmpeg::{self, FfmpegError, Recorder};
-use crate::library::{self, LibraryError, MatchFiles};
+use crate::library::{self, Library, LibraryError, MatchFiles};
 use crate::models::{
     AppConfig, ClipWindow, EventType, GameEvent, MatchMetadata, RecordingMode, WindowKind,
 };
@@ -206,6 +206,11 @@ fn finish<R: Recording>(
             }
         };
         if let Err(err) = cut {
+            notify(SessionEvent::Failed(err.into()));
+        }
+        let starred = config.starred_dir();
+        let library = Library::with_starred(Path::new(&config.output_dir), &starred);
+        if let Err(err) = library::collect_match(library, &files) {
             notify(SessionEvent::Failed(err.into()));
         }
     }
@@ -905,9 +910,11 @@ mod tests {
     fn replay_on_demand_is_saved_in_both_modes() {
         for recording_mode in [RecordingMode::Full, RecordingMode::Actions] {
             let dir = tempdir().unwrap();
+            let starred = tempdir().unwrap();
             let config = AppConfig {
                 recording_mode,
                 replay_seconds: 5,
+                clips_dir: library::path_text(starred.path()),
                 ..config(dir.path())
             };
             let notices = run_with(&config, vec![started(), ended(Vec::new())], |_, path| {
@@ -917,15 +924,18 @@ mod tests {
                 Ok(recording)
             });
             assert!(matches!(notices[..], [SessionEvent::Saved]), "{notices:?}");
-            let clips = library::list_clips(dir.path()).unwrap();
+            let library = Library::with_starred(dir.path(), starred.path());
+            let clips = library::list_clips(library).unwrap();
             let [clip] = &clips[..] else {
                 panic!("{clips:?}");
             };
             assert!(clip.hotkey);
+            assert!(Path::new(&clip.path).starts_with(starred.path()));
             let length = ffmpeg::media_duration(Path::new(&clip.path)).unwrap();
             assert!((4.5..=6.6).contains(&length), "{length}");
-            let saved = library::list_matches(dir.path()).unwrap().remove(0);
+            let saved = library::list_matches(library).unwrap().remove(0);
             assert_eq!(saved.recording_mode, recording_mode);
+            assert_eq!(saved.clip_windows[0].path.as_ref(), Some(&clip.path));
         }
     }
 }

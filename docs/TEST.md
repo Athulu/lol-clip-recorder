@@ -25,9 +25,9 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Czas akcji w nagraniu**
   - **Ryzyko:** do wersji 1.1.2 akcje wypadały za wcześnie o długość ekranu ładowania. Poprawkę sprawdzono testami i na danych z trwającego meczu, ale nie na całym nagraniu.
   - **Jak sprawdzić:** porównaj `time_sec` pierwszego i ostatniego zabójstwa z `dane\mecz.json` z nagraniem.
-- [ ] **Zamknięcie okna w trakcie meczu**
+- [ ] **Zakończenie aplikacji w trakcie meczu**
   - **Ryzyko:** podczas prób aplikacja raz nie zakończyła się po zamknięciu poleceniem `taskkill` i nagrywała dalej. W 66 kolejnych próbach to się nie powtórzyło, a przyczyna jest nieznana.
-  - **Jak sprawdzić:** zamknij okno podczas nagrywania. Po kilku sekundach w Menedżerze zadań nie powinno być `lol-clip-recorder.exe` ani `ffmpeg.exe`, a po ponownym uruchomieniu mecz powinien być w historii.
+  - **Jak sprawdzić:** podczas nagrywania wybierz „Zakończ” z menu ikony w zasobniku. Po kilku sekundach w Menedżerze zadań nie powinno być `lol-clip-recorder.exe` ani `ffmpeg.exe`, a po ponownym uruchomieniu mecz powinien być w historii.
 - [x] **Nagłe zamknięcie aplikacji**
   - Po zabiciu aplikacji w trakcie nagrywania system zamyka też `ffmpeg.exe` (Job Object). Sprawdza to test `killed_app_takes_ffmpeg_with_it`.
   - Plik `.mkv` zostaje na dysku, ale bez `.json`, więc nie widać go w historii i trzeba go usunąć ręcznie.
@@ -46,7 +46,7 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
     - Przeciągaj uchwyty i klikaj oś czasu. Obraz powinien nadążać bez wyraźnych przycięć.
     - Kliknij okno akcji na liście. Obraz powinien przejść do jego początku, a uchwyty stanąć na jego granicach.
     - Spróbuj przeciągnąć `Start` za `Koniec` i poza oś. Uchwyt powinien się zatrzymać.
-    - Wyeksportuj klip i obejrzyj plik `.mp4` z podfolderu `klipy`. Powinien mieć obraz i dźwięk.
+    - Wyeksportuj klip i obejrzyj plik `.mp4` z folderu `LoLClips - moje klipy`. Powinien mieć obraz i dźwięk.
 - [ ] **Początek wyciętego klipu**
   - **Ryzyko:** eksport bez ponownego kodowania tnie na klatkach kluczowych, które są co sekundę. W części odtwarzaczy klip może zacząć się do sekundy wcześniej, niż pokazuje uchwyt.
   - **Jak sprawdzić:** porównaj pierwszą klatkę klipu z klatką widoczną w aplikacji po ustawieniu uchwytu `Start`.
@@ -83,3 +83,9 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
 - [ ] **Łączenie bliskich akcji (1.2.1)**
   - **Ryzyko:** sprawdzono je testami i na czasach akcji z 14 meczów, ale nie na meczu nagranym tą wersją.
   - **Jak sprawdzić:** po meczu z kilkoma walkami obejrzyj powtórki. Każda powinna zaczynać się 15 s przed pierwszą akcją, a między kolejnymi powinno być więcej niż 10 s przerwy.
+- [ ] **Chowanie do zasobnika w trakcie meczu (1.4.0)**
+  - **Ryzyko:** próbowano bez prawdziwego meczu.
+  - **Jak sprawdzić:** przed meczem albo w jego trakcie kliknij krzyżyk i graj dalej. Ikona powinna zostać w zasobniku, a po meczu nagranie powinno być na liście.
+- [ ] **Osobny folder na klipy z gwiazdką (1.4.0)**
+  - **Ryzyko:** przenoszenie sprawdzono testami na małych plikach, a nie na prawdziwych klipach.
+  - **Jak sprawdzić:** przed aktualizacją policz „Moje klipy”. Po pierwszym uruchomieniu ich liczba powinna być taka sama, a pliki powinny leżeć w `Videos\LoLClips - moje klipy`. Dopiero potem usuń nagrania z `Videos\LoLClips` i sprawdź, czy klipy nadal się odtwarzają.

@@ -52,6 +52,8 @@ function subscribe<T>(name: string, handler: (payload: T) => void): () => void {
 }
 
 export const onMatchSaved = (handler: () => void) => subscribe<null>("match-saved", handler);
+/** Okno schowało się do zasobnika. */
+export const onWindowHidden = (handler: () => void) => subscribe<null>("window-hidden", handler);
 export const onEncodersChanged = (handler: () => void) =>
   subscribe<null>("encoders-changed", handler);
 export const onUpdateProgress = (handler: (percent: number) => void) =>

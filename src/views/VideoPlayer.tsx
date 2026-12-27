@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { fileUrl } from "../backend";
+import { fileUrl, onWindowHidden } from "../backend";
 import { formatDuration } from "../format";
 import { t } from "../i18n";
 import {
@@ -125,6 +125,9 @@ export default function VideoPlayer({
     }
     localStorage.setItem(VOLUME_KEY, JSON.stringify(volume));
   }, [volume]);
+
+  // Bez tego dźwięk filmu grałby dalej po schowaniu okna.
+  useEffect(() => onWindowHidden(() => video.current?.pause()), []);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === frame.current);

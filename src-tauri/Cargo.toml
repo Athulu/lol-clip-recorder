@@ -12,7 +12,9 @@ crate-type = ["cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+# Drugie uruchomienie pokazuje działające okno, zamiast nagrywać mecz podwójnie.
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # native-tls to na Windows systemowy Schannel, bez dodatkowej biblioteki TLS.

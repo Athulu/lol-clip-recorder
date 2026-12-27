@@ -1,5 +1,7 @@
 //! Modele danych wspólne dla backendu i frontendu (odpowiedniki w `src/types.ts`).
 
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
 
 /// Od wersji 1 domyślnym skrótem powtórki jest `Ctrl+F3` zamiast `F3`, a od wersji 2
@@ -22,6 +24,8 @@ pub struct AppConfig {
     pub mic_device: String,
     /// Puste w `Default`; właściwy folder uzupełnia `config::load_or_create`.
     pub output_dir: String,
+    /// Folder na klipy z gwiazdką. Pusty oznacza folder obok `output_dir`.
+    pub clips_dir: String,
     pub seconds_before: u64,
     pub seconds_after: u64,
     pub merge_window: u64,
@@ -71,6 +75,7 @@ impl Default for AppConfig {
             audio_mic: true,
             mic_device: "default".to_string(),
             output_dir: String::new(),
+            clips_dir: String::new(),
             seconds_before: 15,
             seconds_after: 10,
             merge_window: 10,
@@ -81,6 +86,24 @@ impl Default for AppConfig {
             replay_hotkey: "Ctrl+F3".to_string(),
             replay_seconds: 15,
             quality: Quality::Balanced,
+        }
+    }
+}
+
+impl AppConfig {
+    /// Folder na klipy z gwiazdką. Domyślny leży obok folderu nagrań, a nie w nim, aby
+    /// usunięcie całej zawartości folderu nagrań go nie objęło.
+    pub fn starred_dir(&self) -> PathBuf {
+        if !self.clips_dir.trim().is_empty() {
+            return PathBuf::from(&self.clips_dir);
+        }
+        let recordings = Path::new(&self.output_dir);
+        match (recordings.parent(), recordings.file_name()) {
+            (Some(parent), Some(name)) => {
+                parent.join(format!("{} - moje klipy", name.to_string_lossy()))
+            }
+            // Cały dysk nie ma folderu obok.
+            _ => recordings.join("Moje klipy"),
         }
     }
 }
@@ -240,6 +263,7 @@ mod tests {
             audio_mic: false,
             mic_device: "Mikrofon (USB)".to_string(),
             output_dir: r"D:\Klipy\Żółć".to_string(),
+            clips_dir: r"E:\Najlepsze".to_string(),
             seconds_before: 20,
             seconds_after: 5,
             merge_window: 3,
@@ -266,6 +290,7 @@ mod tests {
                 "audio_mic": true,
                 "mic_device": "default",
                 "output_dir": "",
+                "clips_dir": "",
                 "seconds_before": 15,
                 "seconds_after": 10,
                 "merge_window": 10,
@@ -281,6 +306,24 @@ mod tests {
                 "quality": "balanced"
             })
         );
+    }
+
+    #[test]
+    fn starred_clips_go_next_to_recordings_by_default() {
+        let starred = |output_dir: &str, clips_dir: &str| {
+            let config = AppConfig {
+                output_dir: output_dir.to_string(),
+                clips_dir: clips_dir.to_string(),
+                ..AppConfig::default()
+            };
+            config.starred_dir()
+        };
+        for folder in [r"D:\Filmy\LoLClips", r"D:\Filmy\LoLClips\"] {
+            let expected = Path::new(r"D:\Filmy\LoLClips - moje klipy");
+            assert_eq!(starred(folder, " "), expected);
+        }
+        assert_eq!(starred(r"D:\", ""), Path::new(r"D:\Moje klipy"));
+        assert_eq!(starred(r"D:\Filmy", r"E:\Klipy"), Path::new(r"E:\Klipy"));
     }
 
     #[test]

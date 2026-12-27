@@ -17,6 +17,7 @@ import {
   MAX_SECONDS,
   MIN_REPLAY_SECONDS,
   QUALITIES,
+  defaultClipsDir,
   type SecondsField,
   encoderName,
   encoderOptions,
@@ -147,10 +148,14 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
     if (Object.keys(valid).length > 0) void save(valid);
   };
 
-  /** Folder zostaje, bo jego zmiana schowałaby dotychczasową historię. */
+  /** Foldery zostają, bo ich zmiana schowałaby dotychczasową historię. */
   const restoreDefaults = () => {
     const previous = saved.current;
-    update({ ...DEFAULT_CONFIG, output_dir: previous.output_dir });
+    update({
+      ...DEFAULT_CONFIG,
+      output_dir: previous.output_dir,
+      clips_dir: previous.clips_dir,
+    });
     onToast({
       kind: "ok",
       text: t("settings.restored"),
@@ -166,11 +171,11 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
   };
 
   /** Puste pole backend zamienia na folder domyślny, dlatego ścieżka jest czytana z powrotem. */
-  const saveFolder = async (folder: string) => {
-    if (!(await save({ output_dir: folder }))) return;
-    const { output_dir } = await getConfig();
-    saved.current = { ...saved.current, output_dir };
-    setConfig((current) => current && { ...current, output_dir });
+  const saveFolder = async (change: Partial<Pick<AppConfig, "output_dir" | "clips_dir">>) => {
+    if (!(await save(change))) return;
+    const { output_dir, clips_dir } = await getConfig();
+    saved.current = { ...saved.current, output_dir, clips_dir };
+    setConfig((current) => current && { ...current, output_dir, clips_dir });
   };
 
   const secondsField = (field: SecondsField, label: string) => (
@@ -349,7 +354,18 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
                   key={config.output_dir}
                   id={id}
                   value={config.output_dir}
-                  onSave={(folder) => void saveFolder(folder)}
+                  onSave={(output_dir) => void saveFolder({ output_dir })}
+                />
+              )}
+            </Field>
+            <Field label={t("settings.clipsFolder")} hint={t("settings.clipsFolderHint")}>
+              {(id) => (
+                <FolderInput
+                  key={config.clips_dir}
+                  id={id}
+                  value={config.clips_dir}
+                  placeholder={defaultClipsDir(config.output_dir)}
+                  onSave={(clips_dir) => void saveFolder({ clips_dir })}
                 />
               )}
             </Field>
@@ -363,11 +379,12 @@ export default function SettingsView({ onLanguage, onToast }: SettingsViewProps)
 interface FolderInputProps {
   id: string;
   value: string;
+  placeholder?: string;
   onSave: (folder: string) => void;
 }
 
 /** Zapisuje po wyjściu z pola lub klawiszu Enter, aby nie tworzyć folderów z każdej litery. */
-function FolderInput({ id, value, onSave }: FolderInputProps) {
+function FolderInput({ id, value, placeholder, onSave }: FolderInputProps) {
   const [draft, setDraft] = useState(value);
   return (
     <input
@@ -375,6 +392,7 @@ function FolderInput({ id, value, onSave }: FolderInputProps) {
       type="text"
       spellCheck={false}
       className="input"
+      placeholder={placeholder}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
@@ -398,11 +416,12 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 interface FieldProps {
   label: string;
+  hint?: string;
   error?: string;
   children: (id: string) => ReactNode;
 }
 
-function Field({ label, error, children }: FieldProps) {
+function Field({ label, hint, error, children }: FieldProps) {
   const id = useId();
   return (
     <div className="grid grid-cols-[14rem_1fr] gap-x-4">
@@ -411,6 +430,7 @@ function Field({ label, error, children }: FieldProps) {
       </label>
       <div className="min-w-0">
         {children(id)}
+        {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
         {error && <p className="mt-1 text-xs text-red-300">{error}</p>}
       </div>
     </div>
