@@ -84,7 +84,7 @@ Rzeczy, których testy automatyczne nie potwierdzą, bo wymagają prawdziwej gry
   - **Ryzyko:** sprawdzono je testami i na czasach akcji z 14 meczów, ale nie na meczu nagranym tą wersją.
   - **Jak sprawdzić:** po meczu z kilkoma walkami obejrzyj powtórki. Każda powinna zaczynać się 15 s przed pierwszą akcją, a między kolejnymi powinno być więcej niż 10 s przerwy.
 - [ ] **Chowanie do zasobnika w trakcie meczu (1.4.0)**
-  - **Ryzyko:** próbowano bez prawdziwego meczu.
+  - **Ryzyko:** chowanie, nagranie przy schowanym oknie i „Zakończ” w trakcie nagrywania sprawdzono w aplikacji z udawanym meczem, a nie w prawdziwym.
   - **Jak sprawdzić:** przed meczem albo w jego trakcie kliknij krzyżyk i graj dalej. Ikona powinna zostać w zasobniku, a po meczu nagranie powinno być na liście.
 - [ ] **Osobny folder na klipy z gwiazdką (1.4.0)**
   - **Ryzyko:** przenoszenie sprawdzono testami na małych plikach, a nie na prawdziwych klipach.
